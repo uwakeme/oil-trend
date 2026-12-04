@@ -35,10 +35,6 @@
         "value": "ci"
       },
       {
-        "type": "folder",
-        "value": "assets/app-icon"
-      },
-      {
         "type": "file",
         "value": "AGENTS.md"
       },

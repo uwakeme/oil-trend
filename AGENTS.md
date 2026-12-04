@@ -320,7 +320,7 @@ node scripts/verify-in-devtools.js   # 逐页截图 + 运行时异常捕获（2.
 
 微信云开发那套已下线（云函数目录已删，见 git 历史）；`config/index.js` 的
 `apiBaseUrl` 留空则没有后端，小程序一律显示读取失败（演示数据已删除，不会给假价格）。
-小程序图标已定为 **8-bit 像素风**：`assets/app-icon/app-icon.png`（512×512，公众平台后台上传用）。tabBar 导航图标仍是细描边 SVG 风格，与像素风**尚未统一**。
+小程序图标已定为 **8-bit 像素风**：只有 `docs/assets/app-icon.png` 一份（512×512），公开主页与公众平台后台上传共用它 —— 别再复制第二份，改完记得两处一起用。tabBar 导航图标仍是细描边 SVG 风格，与像素风**尚未统一**。
 
 `docs/assets/og.png` 是 1200×630 **位图**，品牌名烧在像素里 —— 改名字时 grep 搜不到它，得单独重绘。
 字体在 Windows 上现成可用：中文名用 `NotoSerifSC-VF.ttf`（思源宋体等价，`set_variation_by_axes([750])` 调字重），
