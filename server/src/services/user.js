@@ -50,7 +50,15 @@ function validateRules(rules) {
       throw badRequest('油品标号不存在：' + (rule.fuelId || ''), 'INVALID_FUEL');
     }
     if (rule.targetPrice !== undefined && rule.targetPrice !== null) {
-      var target = Number(rule.targetPrice);
+      // ⚠️ 先挡类型：Number(true) 是 1、Number([5]) 是 5，区间校验拦不住，
+      //    进了 NUMERIC 列才由 Postgres 报 22P02 → 整个请求 500 而不是 400。
+      //    只接受数字与数字字符串（老客户端可能传字符串）。
+      var rawTarget = rule.targetPrice;
+      if (typeof rawTarget !== 'number' && typeof rawTarget !== 'string') {
+        throw badRequest('目标价需在 ' + config.targetPriceMin + ' ~ ' + config.targetPriceMax + ' 元/升之间',
+          'INVALID_TARGET_PRICE');
+      }
+      var target = Number(rawTarget);
       // ⚠️ 区间要与小程序端一致（config/index.js 的 targetPriceMin/Max），
       // 否则前端允许填的值服务端会拒收，用户只看到「保存失败」。
       if (!isFinite(target) || target < config.targetPriceMin || target > config.targetPriceMax) {

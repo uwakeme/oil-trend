@@ -120,13 +120,18 @@ function code2Session(code) {
     grant_type: 'authorization_code'
   }).then(function (res) {
     if (res.errcode) {
-      var err = new Error(res.errmsg || 'code2Session 失败');
-      err.code = 'WECHAT_' + res.errcode;
+      // ⚠️ 对外错误码必须是 errors.js 白名单里的：WECHAT_40029 这类码不在白名单，
+      //    statusOf 会落 500、前端只认 UNAUTHORIZED 不会重登，用户看到的是
+      //    「服务器内部错误」。登录失败一律归到 LOGIN_FAILED(401)，
+      //    微信原始 errcode 只留在日志里（routes/auth.js 会打 err.message）。
+      var err = new Error('code2Session 失败：' + (res.errmsg || '') + '（errcode ' + res.errcode + '）');
+      err.code = 'LOGIN_FAILED';
+      err.wechatErrcode = res.errcode;
       throw err;
     }
     if (!res.openid) {
       var e = new Error('code2Session 未返回 openid');
-      e.code = 'NO_OPENID';
+      e.code = 'LOGIN_FAILED';
       throw e;
     }
     return { openid: res.openid, sessionKey: res.session_key || '' };

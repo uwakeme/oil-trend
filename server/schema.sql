@@ -205,6 +205,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_windows_dedup ON oil_windows (dedup_key);
 -- 查询用的索引
 CREATE INDEX IF NOT EXISTS idx_history_region_date ON oil_price_history (region_code, date);
 CREATE INDEX IF NOT EXISTS idx_history_fuel_date ON oil_price_history (fuel_id, date);
+-- 按日期范围取全量历史价（每升幅度测算）用：上面两个复合索引的首列是
+-- region_code / fuel_id，单独按 date 过滤时用不上，会退化成全表扫
+CREATE INDEX IF NOT EXISTS idx_history_date ON oil_price_history (date);
+-- 「最近一次采集运行」按 started_at 倒序取一条
+CREATE INDEX IF NOT EXISTS idx_runs_started ON collector_runs (started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notices_kind_execute ON oil_notices (kind, execute_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notices_review ON oil_notices (review_status);
 CREATE INDEX IF NOT EXISTS idx_rules_user ON alert_rules (user_id);

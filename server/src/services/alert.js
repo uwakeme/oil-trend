@@ -623,11 +623,35 @@ function sendFirstHit(rule, hits, summary) {
   return step();
 }
 
+/**
+ * 取全量提醒规则。
+ *
+ * ⚠️ 以前是 dao.rules.listAll(1000, 0) 固定取前 1000 条：
+ *    一个用户最多 31 省 × 4 油品 = 124 条，约 9 个用户就触顶，
+ *    之后新用户的规则永远不参与匹配，提醒静默不发、也没有任何日志。
+ *    这里按 OFFSET 翻页直到取完。
+ */
+var RULE_PAGE = 1000;
+function listAllRules() {
+  var all = [];
+  var offset = 0;
+  function step() {
+    return dao.rules.listAll(RULE_PAGE, offset).then(function (rows) {
+      var list = rows || [];
+      for (var i = 0; i < list.length; i++) all.push(list[i]);
+      if (list.length < RULE_PAGE) return all;
+      offset += RULE_PAGE;
+      return step();
+    });
+  }
+  return step();
+}
+
 function run() {
   var summary = { checked: 0, matched: 0, sent: 0, skipped: 0, failed: 0, details: [] };
 
   return Promise.all([
-    dao.rules.listAll(1000, 0),
+    listAllRules(),
     dao.prices.listAll(),
     dao.notices.latestByKind('official'),
     // 预测提醒的来源是调价窗口（oil_windows）——

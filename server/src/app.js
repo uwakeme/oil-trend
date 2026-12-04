@@ -33,7 +33,7 @@ function rateLimit(options) {
   var windowMs = opts.windowMs || 60000;
   var max = opts.max || 30;
   var buckets = {};
-  var requests = 0;
+  var lastSweep = 0;
 
   // 定期清掉过期桶，别让内存被大量一次性 IP 撑爆
   function sweep(now) {
@@ -59,8 +59,12 @@ function rateLimit(options) {
     }
     hits.push(now);
     buckets[key] = hits;
-    requests++;
-    if (requests % 500 === 0) sweep(now);
+    // ⚠️ 以前按「累计 500 次请求」清理：低流量站点长期到不了触发点，
+    //    一次性 IP 建的桶不回收，进程内存单调增长。改成按时间清。
+    if (now - lastSweep > 60000) {
+      lastSweep = now;
+      sweep(now);
+    }
     next();
   };
 }
