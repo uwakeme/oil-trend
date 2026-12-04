@@ -388,40 +388,70 @@ function saveMarket(source, parsed) {
 }
 
 /**
+ * 分钟线点的保留上限。
+ *
+ * ⚠️ 只管分钟线点，日线点不参与计量 —— 日线点要**全部保留**。
+ *   曲线每天涨几十个分钟线点（每轮采集一个快照点 + 一批 5 分钟线），
+ *   以前是两类点合并后整体截断到 3000 个：跑了约 50 天，最早的日线点
+ *   就被挤掉，国际页的 3 个月视图只剩最近几天的分钟线。
+ */
+var MAX_INTRADAY_POINTS = 2000;
+
+/**
  * 合并行情曲线点。
  *
  * 规则：
  *   1. 同一个时间戳只留最后一个（后抓到的更贴近当前状态）；
  *   2. 同一天里既有日线（纯日期）又有分钟线时，**留分钟线** ——
  *      日线那根是「当天收盘」，和当天的分钟线重复，画出来是一根多余的台阶；
- *   3. 按时间升序；只留最近 3000 个点，别让库里无限长。
+ *   3. 按时间升序；
+ *   4. **日线与分钟线分开限量**：日线点全部保留，分钟线点只留最近 2000 个。
+ *      限量只管分钟线那一份，日线历史不被分钟线挤掉。
  *
  * @param {Array} points [{date, value}]
  * @returns {Array} 合并后的点
  */
 function mergeMarketPoints(points) {
   var list = [];
-  var dayHasIntraday = {};
   (points || []).forEach(function (p) {
     if (!p || typeof p.value !== 'number' || !isFinite(p.value)) return;
     var d = String(p.date || '');
     if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/.test(d)) return;
-    var intraday = d.length > 10;
-    if (intraday) dayHasIntraday[d.slice(0, 10)] = true;
-    list.push({ date: d, value: p.value, intraday: intraday });
+    list.push({ date: d, value: p.value });
   });
   var byTime = {};
   var order = [];
   list.forEach(function (p) {
-    if (!p.intraday && dayHasIntraday[p.date.slice(0, 10)]) return;
     // 用 hasOwnProperty 而不是「值是不是 0」判断首次出现：
     // 值为 0 的点会被当成没出现过，序号里就会重复
     if (!Object.prototype.hasOwnProperty.call(byTime, p.date)) order.push(p.date);
     byTime[p.date] = p.value;
   });
-  var merged = order.map(function (k) { return { date: k, value: byTime[k] }; });
+  var unique = order.map(function (k) { return { date: k, value: byTime[k] }; });
+  unique.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+
+  // ---- 分开限量 ----
+  // 日线点与分钟线点分开计数：日线全留，分钟线只留最近 MAX_INTRADAY_POINTS 个。
+  var daily = [];
+  var intraday = [];
+  unique.forEach(function (p) {
+    if (p.date.length > 10) intraday.push(p);
+    else daily.push(p);
+  });
+  if (intraday.length > MAX_INTRADAY_POINTS) {
+    intraday = intraday.slice(intraday.length - MAX_INTRADAY_POINTS);
+  }
+
+  // 同一天既有日线又有分钟线 → 留分钟线。
+  // ⚠️ 判定用的是**限量之后**剩下的分钟线：被限量截掉的那几天不再有分钟线，
+  //    那几天的日线点要留着，否则曲线上凭空少一段。
+  var dayHasIntraday = {};
+  intraday.forEach(function (p) { dayHasIntraday[p.date.slice(0, 10)] = true; });
+  daily = daily.filter(function (p) { return !dayHasIntraday[p.date]; });
+
+  var merged = daily.concat(intraday);
   merged.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
-  return merged.length > 3000 ? merged.slice(merged.length - 3000) : merged;
+  return merged;
 }
 
 /**

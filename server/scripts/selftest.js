@@ -2270,6 +2270,63 @@ async function main() {
   check('被备源接住的省份数单独记（没接住就是 0）', health[0].takenOver === 0, String(health[0].takenOver));
   check('降级的来源名能显示出来', health[0].name === '油价网', health[0].name);
 
+  console.log('\n--- 行情曲线限长：日线与分钟线分开限量 ---');
+  // ⚠️ 以前是把日线点与分钟线点合并成一个数组后**整体截断到 3000 个**：
+  //    每轮采集追加几十个分钟线点，连续跑约 50 天后最早的日线点就被挤掉，
+  //    国际页的 3 个月视图只剩最近几天的分钟线。
+  // 现在两类点分开限量：日线点全部保留，分钟线点只留最近 2000 个。
+  var curveBase = Date.UTC(2026, 0, 1);
+  var curveStampBase = Date.UTC(2027, 4, 16);
+  function curveDayText(offset) {
+    var d = new Date(curveBase + offset * 86400000);
+    return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) +
+      '-' + ('0' + d.getUTCDate()).slice(-2);
+  }
+  function curveStampText(minute) {
+    var d = new Date(curveStampBase + minute * 60000);
+    return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) +
+      '-' + ('0' + d.getUTCDate()).slice(-2) + ' ' +
+      ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2) +
+      ':' + ('0' + d.getUTCSeconds()).slice(-2);
+  }
+  var curveInput = [];
+  for (var ci = 0; ci < 500; ci++) {
+    curveInput.push({ date: curveDayText(ci), value: 80 + ci * 0.01 });
+  }
+  for (var cm = 0; cm < 3000; cm++) {
+    curveInput.push({ date: curveStampText(cm * 5), value: 85 + cm * 0.001 });
+  }
+  check('构造的输入点数超过 3000（老逻辑会整体截断）', curveInput.length > 3000,
+    '实际 ' + curveInput.length);
+  var curveMerged = collector.mergeMarketPoints(curveInput);
+  var curveDaily = curveMerged.filter(function (p) { return p.date.length === 10; });
+  var curveIntraday = curveMerged.filter(function (p) { return p.date.length > 10; });
+  check('日线点一个不被淘汰（总点数超过 3000 时）', curveDaily.length === 500,
+    '实际 ' + curveDaily.length + ' 个');
+  check('分钟线点单独限长到 2000 个', curveIntraday.length === 2000,
+    '实际 ' + curveIntraday.length + ' 个');
+  check('曲线按时间升序且没有重复时间戳', (function () {
+    var seen = {};
+    for (var i = 0; i < curveMerged.length; i++) {
+      if (seen[curveMerged[i].date]) return false;
+      seen[curveMerged[i].date] = true;
+      if (i > 0 && !(curveMerged[i].date > curveMerged[i - 1].date)) return false;
+    }
+    return true;
+  })(), '');
+  var curveMixed = collector.mergeMarketPoints([
+    { date: '2027-05-16', value: 80.1 },
+    { date: '2027-05-16 10:30:00', value: 80.2 }
+  ]);
+  check('同一天既有日线又有分钟线时留分钟线', curveMixed.length === 1 &&
+    curveMixed[0].date === '2027-05-16 10:30:00', JSON.stringify(curveMixed));
+  var curveDup = collector.mergeMarketPoints([
+    { date: '2027-05-16 10:30:00', value: 80.2 },
+    { date: '2027-05-16 10:30:00', value: 81.9 }
+  ]);
+  check('同一时间戳只留最后一个', curveDup.length === 1 && curveDup[0].value === 81.9,
+    JSON.stringify(curveDup));
+
   console.log('\n--- 汇总 ---');
   console.log('检查 ' + checks + ' 项，失败 ' + failures.length + ' 项');
   if (failures.length) {
