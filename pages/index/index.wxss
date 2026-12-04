@@ -182,14 +182,22 @@
   z-index: 1;
 }
 
+/* 涨跌色跟着 direction 走：down 绿、up 红、flat 中性。
+   ⚠️ 以前红色变体写的是 .badge.rise，而 changeMeta 给的是 up / down / flat ——
+   rise 这个类名从来不出现，于是「上涨」和「持平」都被上面那条绿色盖住了。 */
 .price-change .badge {
   background: rgba(91, 202, 147, .15);
   color: #8de0b4;
 }
 
-.price-change .badge.rise {
+.price-change .badge.up {
   background: rgba(255, 138, 124, .16);
   color: #ff9b8e;
+}
+
+.price-change .badge.flat {
+  background: rgba(255, 255, 255, .12);
+  color: rgba(255, 255, 255, .72);
 }
 
 .text-button {

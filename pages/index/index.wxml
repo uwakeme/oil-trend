@@ -6,7 +6,7 @@
 
   <view wx:elif="{{loadError}}" class="state-box">
     <text class="state-box-title">{{loadError}}</text>
-    <button class="secondary-button retry-btn" bindtap="onRetry">重新加载</button>
+    <button class="secondary-button retry-btn" bindtap="onRetry" hover-class="press">重新加载</button>
   </view>
 
   <block wx:else>
@@ -14,25 +14,27 @@
     <!-- aria-live：来源变了（后端挂了变黄）要能被读屏软件念出来 -->
     <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
       <text class="source-bar-text">{{sourceText}}</text>
+      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
+      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
     </view>
 
     <!-- 顶部：地区与设置 -->
     <view class="app-header">
       <view class="header-left">
         <text class="header-kicker">当前油价</text>
-        <view class="location-button" bindtap="onPickRegion">
+        <view class="location-button" bindtap="onPickRegion" hover-class="press">
           <image class="icon-inline" src="/assets/icons/pin-ink.png" mode="aspectFit" />
           <text class="city-name">{{region.fullName}}</text>
           <image class="icon-inline" src="/assets/icons/chevron-muted.png" mode="aspectFit" />
         </view>
       </view>
-      <view class="icon-button" bindtap="onOpenAbout">
+      <view class="icon-button" bindtap="onOpenAbout" hover-class="press">
         <image class="icon-inline" src="/assets/icons/settings-ink.png" mode="aspectFit" />
       </view>
     </view>
 
     <!-- 定位提示：检测到人在别的省，或定位被拒后给一个开启入口 -->
-    <view wx:if="{{locateHint}}" class="locate-hint" bindtap="onLocateHintTap">
+    <view wx:if="{{locateHint}}" class="locate-hint" bindtap="onLocateHintTap" hover-class="press">
       <image class="icon-inline" src="/assets/icons/pin-ink.png" mode="aspectFit" />
       <text>{{locateHint}}</text>
     </view>
@@ -59,7 +61,7 @@
       </view>
       <view class="price-change">
         <text class="badge {{hero.direction}}">{{hero.changeText}}</text>
-        <view class="text-button" bindtap="goTrend">
+        <view class="text-button" bindtap="goTrend" hover-class="press">
           <text>查看走势</text>
           <image class="icon-inline" src="/assets/icons/arrow-muted.png" mode="aspectFit" />
         </view>
@@ -69,7 +71,7 @@
     <!-- 其余油品：固定 92/95/98/0 顺序，选中项进入大卡后隐藏 -->
     <view class="other-fuels" wx:if="{{!dataEmpty}}">
       <block wx:for="{{prices}}" wx:key="id">
-        <view wx:if="{{item.id !== fuelId}}" class="other-fuel" data-fuel="{{item.id}}" bindtap="onSelectFuel">
+        <view wx:if="{{item.id !== fuelId}}" class="other-fuel" data-fuel="{{item.id}}" bindtap="onSelectFuel" hover-class="press">
           <text class="other-fuel-name">{{item.name}}</text>
           <view class="other-fuel-row">
             <text class="other-fuel-price num">{{item.priceText}}</text>
@@ -112,10 +114,10 @@
     <view class="card" wx:if="{{!dataEmpty}}">
       <view class="card-title-row">
         <text class="card-title">近 30 天走势</text>
-        <view class="card-link" bindtap="goTrend">{{hero.name}}　›</view>
+        <view class="card-link" bindtap="goTrend" hover-class="press">{{hero.name}}　›</view>
       </view>
       <!-- 点少于 2 个画不出曲线：不渲染图表组件，改显示空态文案 -->
-      <trend-chart wx:if="{{trend.hasChart}}" points="{{trend.points}}" mode="step" height="{{70}}" direction="{{trend.direction}}" visible="{{!sheetType}}" />
+      <trend-chart wx:if="{{trend.hasChart}}" points="{{trend.points}}" mode="step" height="{{70}}" direction="{{trend.direction}}" visible="{{!sheetVisible && !sheetType}}" />
       <view wx:else class="chart-empty">
         <text class="chart-empty-text">暂无走势数据</text>
         <text class="chart-empty-hint">该地区历史价格正在积累中</text>
@@ -129,14 +131,14 @@
     <view class="card">
       <view class="card-title-row">
         <text class="card-title">最新调价通知</text>
-        <view class="card-link" bindtap="goNotice">全部通知 ›</view>
+        <view class="card-link" bindtap="goNotice" hover-class="press">全部通知 ›</view>
       </view>
       <!-- 没有正式通知：只说没有，不拼「--」日期，也不给点不动的详情入口 -->
       <view wx:if="{{notice.empty}}" class="notice-empty">
         <text class="notice-empty-title">暂无正式调价通知</text>
         <text class="notice-empty-hint">正式公告来源接入后自动同步</text>
       </view>
-      <view wx:else class="notice-preview" bindtap="onOpenNotice">
+      <view wx:else class="notice-preview" bindtap="onOpenNotice" hover-class="press">
         <view class="notice-date-block">
           <text class="notice-day num">{{notice.day}}</text>
           <text class="notice-month">{{notice.month}}</text>
@@ -156,11 +158,11 @@
   </block>
 
   <!-- 地区选择 -->
-  <bottom-sheet visible="{{sheetType === 'city'}}" title="选择油价地区" scroll-height="84vh" bind:close="onSheetClose">
+  <bottom-sheet visible="{{sheetVisible && sheetType === 'city'}}" title="选择油价地区" scroll-height="84vh" bind:close="onSheetClose">
     <view class="sheet-body">不同地区零售价可能不同，你选过的地区会被记住。</view>
 
     <!-- 当前位置：手动再定位一次 -->
-    <view class="city-current {{locating ? 'busy' : ''}}" bindtap="onLocateCurrent">
+    <view class="city-current {{locating ? 'busy' : ''}}" bindtap="onLocateCurrent" hover-class="press">
       <image class="icon-inline" src="/assets/icons/target-amber.png" mode="aspectFit" />
       <view class="city-current-body">
         <text class="city-current-title">{{locating ? '定位中…' : '当前位置'}}</text>
@@ -176,7 +178,7 @@
         confirm-type="search" bindinput="onRegionSearch" />
       <text wx:if="{{regionKeyword}}" class="city-search-clear" bindtap="onClearRegionSearch">✕</text>
     </view>
-    <view wx:for="{{regions}}" wx:key="code" class="city-option {{item.code === region.code ? 'active' : ''}}" data-code="{{item.code}}" bindtap="onSelectRegion">
+    <view wx:for="{{regions}}" wx:key="code" class="city-option {{item.code === region.code ? 'active' : ''}}" data-code="{{item.code}}" bindtap="onSelectRegion" hover-class="press">
       <view>
         <text class="city-option-name">{{item.fullName}}</text>
         <text class="city-option-price">92# {{item.priceText}} 元/升</text>
@@ -190,7 +192,7 @@
   </bottom-sheet>
 
   <!-- 通知详情 -->
-  <bottom-sheet visible="{{sheetType === 'notice' && !notice.empty}}" title="调价通知详情" scroll-height="76vh" bind:close="onSheetClose">
+  <bottom-sheet visible="{{sheetVisible && sheetType === 'notice' && !notice.empty}}" title="调价通知详情" scroll-height="76vh" bind:close="onSheetClose">
     <view class="notice-detail-label">
       <text class="badge neutral">正式结果</text>
       <text class="badge {{notice.changeDirection}}">{{notice.verb}}</text>
@@ -198,9 +200,9 @@
       <text wx:if="{{notice.deltaTag}}" class="badge amber">{{notice.deltaTag}}</text>
     </view>
     <text class="detail-title">{{notice.title}}</text>
-    <view class="sheet-body" style="margin-top:12rpx">{{notice.executeText}}</view>
-    <view class="sheet-body" style="margin-top:8rpx">{{notice.summaryText}}</view>
-    <text wx:if="{{notice.deltaNote}}" class="notice-measured-tag" style="margin-top:10rpx">{{notice.deltaNote}}</text>
+    <view class="sheet-body mt-12">{{notice.executeText}}</view>
+    <view class="sheet-body mt-8">{{notice.summaryText}}</view>
+    <text wx:if="{{notice.deltaNote}}" class="notice-measured-tag mt-10">{{notice.deltaNote}}</text>
     <!-- 调价前后价：调价前 → 调价后 + 每升幅度 -->
     <block wx:if="{{notice.priceRows.length > 0}}">
       <view class="detail-price-head">
@@ -228,11 +230,11 @@
       <text class="source-box-title">来源与原文</text>
       <text class="source-box-text">{{notice.sourceLine}}</text>
     </view>
-    <button class="primary-button dark" bindtap="onSheetClose">知道了</button>
+    <button class="primary-button dark" bindtap="onSheetClose" hover-class="press">知道了</button>
   </bottom-sheet>
 
   <!-- 数据来源说明 -->
-  <bottom-sheet visible="{{sheetType === 'about'}}" title="数据来源与说明" scroll-height="46vh" bind:close="onSheetClose">
+  <bottom-sheet visible="{{sheetVisible && sheetType === 'about'}}" title="数据来源与说明" scroll-height="46vh" bind:close="onSheetClose">
     <view class="about-row">
       <text class="about-label">当前数据源</text>
       <text class="about-value">{{sourceName}}</text>
@@ -259,12 +261,12 @@
     </view>
 
     <!-- 隐私保护指引入口：审核要求小程序内有查看入口，这里直接打开微信官方那一份 -->
-    <view class="privacy-entry" bindtap="onOpenPrivacy">
+    <view class="privacy-entry" bindtap="onOpenPrivacy" hover-class="press">
       <text class="privacy-entry-label">隐私保护指引 ›</text>
       <text class="privacy-entry-hint">我们收集哪些信息、用来做什么、保存多久，都写在里面</text>
     </view>
 
-    <button class="primary-button dark" bindtap="onSheetClose">知道了</button>
+    <button class="primary-button dark" bindtap="onSheetClose" hover-class="press">知道了</button>
   </bottom-sheet>
 
 </view>

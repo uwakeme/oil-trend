@@ -152,7 +152,7 @@ function requestRaw(method, path, data, withAuth) {
       reject(new Error('请求超时（' + (HTTP_TIMEOUT / 1000) + 's）'));
     }, HTTP_TIMEOUT);
 
-    var task = wx.request({
+    wx.request({
       url: url,
       method: method,
       data: data || {},
@@ -183,10 +183,6 @@ function requestRaw(method, path, data, withAuth) {
         reject(new Error((err && err.errMsg) || '网络请求失败'));
       }
     });
-    if (task && typeof task.abort === 'function') {
-      // 页面切走时中止未完成的请求，省流量
-      // （不 abort 也不影响正确性，只是留着没意义）
-    }
   });
 }
 
@@ -235,8 +231,11 @@ function callFunction(name, data) {
       .catch(function (err) {
         // token 过期（401）时重新登录再试一次
         if (err && err.code === 'UNAUTHORIZED') {
+          // ⚠️ 只清 token，不清 loginPromise：并发请求同时 401 时，
+          //    后一个把 loginPromise 置 null 会让前一个正在等的那轮登录变成孤儿，
+          //    同一轮就发出两次 wx.login + /api/login。
+          //    留着它，ensureLogin 会复用正在进行的那一轮。
           authToken = '';
-          loginPromise = null;
           return ensureLogin().then(function () {
             return requestRaw(mapped.method, mapped.path, mapped.method === 'GET' ? queryData : bodyData, true);
           });

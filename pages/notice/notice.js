@@ -23,6 +23,10 @@ Page({
   data: {
     loading: true,
     loadError: '',
+    // 刷新中（已经有内容时）：整页内容留着，只在来源条上标一句「更新中」
+    refreshing: false,
+    // 已经渲染过内容：用来区分首屏（整页 loading）与刷新（保留旧数据）
+    hasContent: false,
     filters: [
       { key: 'all', label: '全部' },
       { key: 'official', label: '正式结果' },
@@ -32,8 +36,6 @@ Page({
     fuelId: '92',
     window: {},
     sync: {},
-    // 后端明确标记「合法为空」时的空态文案
-    dataEmpty: false,
     emptyText: '',
     emptyHint: '',
     notices: [],
@@ -80,7 +82,11 @@ Page({
     var seq = this._reqSeq;
     // 发请求前记时间：首屏 onShow 不会重复取数，停留超过 60 秒再刷新。
     this._loadedAt = Date.now();
-    this.setData({ loading: true, loadError: '' });
+    // 首屏才整页 loading；已经有内容时旧数据留在屏幕上，只标「更新中」。
+    // ⚠️ 以前无条件 loading:true —— 下拉刷新、切回 tab、切油品/周期都会把整页
+    //    换成「正在获取…」，内容先消失再回来；刷新失败还会把正确的旧数据换成错误态。
+    var first = !this.data.hasContent;
+    this.setData(first ? { loading: true, loadError: '' } : { refreshing: true });
     return api.getNotices(prefs.regionCode, this.data.filter, prefs.fuelId)
       .then(function (payload) {
         if (seq !== self._reqSeq) return;
@@ -88,6 +94,12 @@ Page({
       })
       .catch(function () {
         if (seq !== self._reqSeq) return;
+      if (!first) {
+        // 刷新失败：屏幕上的旧数据还在，只提示一句，别整页换成错误态
+        self.setData({ refreshing: false });
+        wx.showToast({ title: '刷新失败，显示的是上次的数据', icon: 'none' });
+        return;
+      }
         // 后端读不到数据 —— 如实报失败（没有本地兜底，不拿假数据顶上）
         self.setData({ loading: false, loadError: '调价通知读取失败，请稍后重试' });
       });
@@ -95,7 +107,7 @@ Page({
 
   applyNotices(payload) {
     if (!payload) {
-      this.setData({ loading: false, loadError: '没有拿到通知数据' });
+      this.setData({ loading: false, refreshing: false, loadError: '没有拿到通知数据' });
       return;
     }
     var win = payload.window || {};
@@ -112,9 +124,10 @@ Page({
         style: 'warn'
       };
     }
-    // 后端明确说「合法为空」：显示空态，不当加载失败
-    var dataEmpty = payload.empty === true;
     var self = this;
+    // 原始通知只留在页面实例上（不进 data）：每条都带价格表与多套幅度，
+    // 放进 data 的话每次 setData 都要把它们序列化一遍，而只有点开详情才用得上。
+    self._rawNotices = payload.notices || [];
 
     var notices = (payload.notices || []).map(function (n) {
       var fuelId = prefsFuelId();
@@ -152,8 +165,7 @@ Page({
         // 每升幅度是不是挂牌价测算值
         // 每升幅度的来源标签（非官方才标）与口径说明
         deltaTag: fmt.basisTagOf(basis),
-        deltaNote: fmt.deltaNoteOf(basis),
-        raw: n
+        deltaNote: fmt.deltaNoteOf(basis)
       };
     });
 
@@ -178,6 +190,8 @@ Page({
     this.setData({
       loading: false,
       loadError: '',
+      refreshing: false,
+      hasContent: true,
       sourceText: srcLine.text,
       sourceWarn: srcLine.warn,
       window: {
@@ -208,7 +222,6 @@ Page({
         hintText: fmt.syncSourceHint(sync.sources)
       },
       notices: notices,
-      dataEmpty: dataEmpty,
       emptyText: emptyText,
       emptyHint: emptyHint
     });
@@ -228,13 +241,13 @@ Page({
   onOpenNotice(e) {
     var id = e.currentTarget.dataset.id;
     var kind = e.currentTarget.dataset.kind;
-    var notice = null;
-    for (var i = 0; i < this.data.notices.length; i++) {
-      if (this.data.notices[i].id === id) { notice = this.data.notices[i]; break; }
+    // 原始通知在页面实例上（不进 data），按 id 查
+    var list = this._rawNotices || [];
+    var raw = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) { raw = list[i]; break; }
     }
-    if (!notice) return;
-
-    var raw = notice.raw;
+    if (!raw) return;
     var fuelId = this.data.fuelId || '92';
     var rawSource = raw.source || {};
     // 详情里的每升幅度按同一套优先级取（官方公布 → 本地区实测 → 各省中位数 → 吨价折算）
@@ -243,7 +256,10 @@ Page({
     var priceRows = fmt.noticePriceRows(raw, rawDeltaSource.sources);
     var rawDelta = rawDeltaSource.deltas[fuelId];
     var rawKnown = typeof rawDelta === 'number' && isFinite(rawDelta);
-    var rawMeta = rawKnown ? changeMeta(rawDelta) : { verb: '待公布', direction: 'flat' };
+    var rawMeta = rawKnown ? changeMeta(rawDelta)
+      : (raw.direction === 'flat'
+        ? { verb: '不作调整', direction: 'flat' }
+        : { verb: '待公布', direction: 'flat' });
     // 当前油品的幅度来自哪一份
     var rawBasis = rawDeltaSource.sources[fuelId] || '';
     var rawOfficialText = fmt.noticeOfficialText(raw);
@@ -255,6 +271,10 @@ Page({
       sheetKind: kind,
       detail: {
         title: raw.title,
+        // 方向徽章：WXML 用的是 detail.verb / detail.direction。
+        // ⚠️ 以前这两个字段漏了没放进来，详情里的方向徽章永远是个空药丸。
+        verb: rawMeta.verb,
+        direction: rawMeta.direction,
         // 官方口径（方向 + 汽/柴油吨价）优先；没有官方口径才用后端摘要
         summary: rawOfficialText || raw.summary,
         // 每升幅度是不是挂牌价测算值

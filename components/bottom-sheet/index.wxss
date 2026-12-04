@@ -14,6 +14,15 @@
   animation: sheetUp .25s ease both;
 }
 
+/* 退场：closing 期间挂在 DOM 上播完再摘（见 index.js 的 observers） */
+.sheet-mask.leaving {
+  animation: maskOut .2s ease both;
+}
+
+.sheet-panel.leaving {
+  animation: sheetDown .2s ease both;
+}
+
 .sheet-content {
   padding-bottom: 8rpx;
 }
@@ -26,4 +35,14 @@
 @keyframes sheetUp {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
+}
+
+@keyframes maskOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sheetDown {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
 }

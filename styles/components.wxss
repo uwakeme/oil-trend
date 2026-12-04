@@ -27,6 +27,13 @@
 /* ---------- 文本 ---------- */
 .micro { font-size: 18rpx; color: var(--muted); line-height: 1.6; }
 
+/* ---------- 间距小工具 ----------
+ * 弹层里那些「只多几 rpx」的间距用这些类，别再写 inline style。 */
+.mt-8 { margin-top: 8rpx; }
+.mt-10 { margin-top: 10rpx; }
+.mt-12 { margin-top: 12rpx; }
+.mt-24 { margin-top: 24rpx; }
+
 /* ---------- 规则保存状态 ---------- */
 /* ⚠️ 规则没存上服务端时必须让人看见：
    以前保存失败也被弹成「订阅已开启」，用户以为提醒已经开着。 */
@@ -67,6 +74,12 @@
 .badge.amber { background: var(--amber-soft); color: var(--amber-ink); }
 /* flat = 无方向：持平或幅度未知，不能染成涨跌色 */
 .badge.flat { background: #eceae2; color: #626a64; }
+
+/* ---------- 按压反馈 ----------
+ * 所有可点元素统一加 hover-class="press"。
+ * ⚠️ <view bindtap> 在小程序里没有默认按压态；<button> 的默认 button-hover
+ *    又会在深色按钮上闪一下浅灰底 —— 两边都统一指到这个类。 */
+.press { opacity: .7; }
 
 /* ---------- 按钮 ---------- */
 .primary-button {
@@ -301,6 +314,8 @@
   color: #a8551f;
 }
 .source-bar-text { flex: 1 1 auto; }
+/* 刷新中标记：只占来源条右侧一小块，不挤动下面的内容 */
+.source-bar-flag { flex: 0 0 auto; color: var(--ink); font-weight: 600; }
 
 /* ---------- 信息条 ---------- */
 .info-strip {

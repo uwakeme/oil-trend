@@ -43,26 +43,34 @@ function isValidRegion(code) {
   return false;
 }
 
+/** 把一份偏好补齐成合法值（不读存储） */
+function normalizePrefs(prefs) {
+  var out = prefs || {};
+  if (!out.regionCode || !isValidRegion(out.regionCode)) out.regionCode = DEFAULT_REGION_CODE;
+  if (!out.fuelId) out.fuelId = '92';
+  return out;
+}
+
 function getPrefs() {
-  var prefs = read(PREF_KEY, {});
-  if (!prefs.regionCode || !isValidRegion(prefs.regionCode)) prefs.regionCode = DEFAULT_REGION_CODE;
-  if (!prefs.fuelId) prefs.fuelId = '92';
-  return prefs;
+  return normalizePrefs(read(PREF_KEY, {}));
 }
 
 function setPrefs(patch) {
   // 补丁要和已有偏好合并，不能整体替换：
   // 只改油品不该把地区打回默认，只改地区也不该把油品打回 92#。
-  var prefs = getPrefs();
+  // ⚠️ 以前这里要读 4 次存储（getPrefs → 写 → 再 getPrefs），
+  //    切油品 / 切地区都走它；现在读一次、合并、写一次。
   var next = {};
+  var prefs = read(PREF_KEY, {});
   for (var key in prefs) {
     if (Object.prototype.hasOwnProperty.call(prefs, key)) next[key] = prefs[key];
   }
   for (var patchKey in patch) {
     if (Object.prototype.hasOwnProperty.call(patch, patchKey)) next[patchKey] = patch[patchKey];
   }
+  next = normalizePrefs(next);
   write(PREF_KEY, next);
-  return getPrefs();
+  return next;
 }
 
 function seedRegionIfNeeded() {

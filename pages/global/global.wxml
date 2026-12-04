@@ -5,7 +5,7 @@
 
   <view wx:elif="{{loadError}}" class="state-box">
     <text class="state-box-title">{{loadError}}</text>
-    <button class="secondary-button retry-btn" bindtap="onRetry">重新加载</button>
+    <button class="secondary-button retry-btn" bindtap="onRetry" hover-class="press">重新加载</button>
   </view>
 
   <block wx:else>
@@ -19,6 +19,8 @@
     <!-- aria-live：来源变了要能被读屏软件念出来 -->
     <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
       <text class="source-bar-text">{{sourceText}}</text>
+      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
+      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
     </view>
 
     <!-- 后端明确说「还没采到行情」：显示空态，不当加载失败 -->
@@ -36,6 +38,7 @@
         class="market-tab {{item.symbol === symbol ? 'active' : ''}}"
         data-symbol="{{item.symbol}}"
         bindtap="onSelectMarket"
+        hover-class="press"
       >
         <view class="market-tab-top">
           <text class="market-tab-name">{{item.code}}</text>
@@ -74,13 +77,14 @@
         <text wx:for="{{market.axis}}" wx:key="*this">{{item}}</text>
       </view>
 
-      <view class="period-row" style="margin:26rpx 0 0">
+      <view class="period-row period-row-top">
         <view
           wx:for="{{periods}}"
           wx:key="key"
           class="period-item {{item.key === period ? 'active' : ''}}"
           data-period="{{item.key}}"
           bindtap="onSelectPeriod"
+          hover-class="press"
         >{{item.label}}</view>
       </view>
     </view>

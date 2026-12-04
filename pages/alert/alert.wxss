@@ -188,6 +188,8 @@
 }
 
 /* ---------- 目标价 ---------- */
+.target-head-right { display: flex; align-items: center; }
+.state-box-compact { padding: 24rpx 0; }
 .target-head {
   display: flex;
   justify-content: space-between;

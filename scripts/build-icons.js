@@ -44,17 +44,13 @@ const VARIANTS = [
   { file: 'bell-muted', icon: 'bell', color: '#929790' },
   { file: 'bell-active', icon: 'bell', color: '#142c23' },
   { file: 'bell-amber', icon: 'bell', color: '#e9a928' },
-  { file: 'bell-white', icon: 'bell', color: '#fffdf6' },
   { file: 'bell-green', icon: 'bell', color: '#137a52' },
-  { file: 'fuel-amber', icon: 'fuel', color: '#e9a928' },
   { file: 'pin-ink', icon: 'pin', color: '#17231e' },
   { file: 'chevron-muted', icon: 'chevron', color: '#6f7771' },
   { file: 'settings-ink', icon: 'settings', color: '#17231e' },
   { file: 'check-green', icon: 'check', color: '#137a52' },
-  { file: 'check-white', icon: 'check', color: '#ffffff' },
   { file: 'info-amber', icon: 'info', color: '#7f6b39' },
   { file: 'arrow-muted', icon: 'arrow', color: '#6f7771' },
-  { file: 'target-green', icon: 'target', color: '#137a52' },
   { file: 'target-amber', icon: 'target', color: '#79510a' }
 ];
 

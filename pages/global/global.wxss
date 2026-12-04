@@ -220,6 +220,9 @@
   font-weight: 500;
 }
 
+/* 国际页的周期胶囊贴在行情卡里：上边距收紧，底边距去掉 */
+.period-row-top { margin: 26rpx 0 0; }
+
 .retry-btn {
   margin-top: 28rpx;
   display: inline-block;

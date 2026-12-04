@@ -1,9 +1,9 @@
-<view wx:if="{{visible}}" class="sheet-mask" catchtap="onMaskTap" catchtouchmove="noop"></view>
-<view wx:if="{{visible}}" class="sheet-panel" style="height: {{scrollHeight}};">
+<view wx:if="{{mounted}}" class="sheet-mask {{leaving ? 'leaving' : ''}}" catchtap="onMaskTap" catchtouchmove="noop"></view>
+<view wx:if="{{mounted}}" class="sheet-panel {{leaving ? 'leaving' : ''}}" style="height: {{scrollHeight}};">
   <view class="sheet-handle"></view>
   <view class="sheet-head">
     <text class="sheet-head-title">{{title}}</text>
-    <button class="sheet-close" bindtap="onClose" aria-label="关闭">✕</button>
+    <button class="sheet-close" bindtap="onClose" hover-class="press" aria-label="关闭">✕</button>
   </view>
   <!--
     长列表（地区 31 个省）必须用 scroll-view：

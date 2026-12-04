@@ -5,7 +5,7 @@
 
   <view wx:elif="{{loadError}}" class="state-box">
     <text class="state-box-title">{{loadError}}</text>
-    <button class="secondary-button retry-btn" bindtap="onRetry">重新加载</button>
+    <button class="secondary-button retry-btn" bindtap="onRetry" hover-class="press">重新加载</button>
   </view>
 
   <block wx:else>
@@ -13,6 +13,8 @@
     <!-- aria-live：来源变了（后端挂了变黄）要能被读屏软件念出来 -->
     <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
       <text class="source-bar-text">{{sourceText}}</text>
+      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
+      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
     </view>
 
     <view class="page-head">
@@ -59,6 +61,7 @@
         class="filter-item {{item.key === filter ? 'active' : ''}}"
         data-filter="{{item.key}}"
         bindtap="onSelectFilter"
+        hover-class="press"
       >{{item.label}}</view>
     </view>
 
@@ -68,7 +71,7 @@
       <text>{{emptyHint}}</text>
     </view>
 
-    <view wx:for="{{notices}}" wx:key="id" class="notice-item" data-id="{{item.id}}" data-kind="{{item.kind}}" bindtap="onOpenNotice">
+    <view wx:for="{{notices}}" wx:key="id" class="notice-item" data-id="{{item.id}}" data-kind="{{item.kind}}" bindtap="onOpenNotice" hover-class="press">
       <view class="notice-meta">
         <text class="badge {{item.kind === 'official' ? 'neutral' : 'amber'}}">{{item.kindLabel}}</text>
         <text class="notice-meta-time">{{item.publishedText}}</text>
@@ -94,8 +97,8 @@
         <text wx:if="{{detail.deltaTag}}" class="badge amber">{{detail.deltaTag}}</text>
       </view>
       <text class="notice-detail-title">{{detail.title}}</text>
-      <view class="sheet-body" style="margin-top:12rpx">{{detail.summary}}</view>
-      <text wx:if="{{detail.deltaNote}}" class="notice-measured-tag" style="margin-top:10rpx">{{detail.deltaNote}}</text>
+      <view class="sheet-body mt-12">{{detail.summary}}</view>
+      <text wx:if="{{detail.deltaNote}}" class="notice-measured-tag mt-10">{{detail.deltaNote}}</text>
       <!-- 调价前后价：调价前 → 调价后 + 每升幅度 -->
       <block wx:if="{{detail.prices.length > 0}}">
         <view class="detail-price-head">
@@ -131,21 +134,21 @@
         <text class="badge amber">非官方预测</text>
       </view>
       <text class="notice-detail-title">{{detail.title}}</text>
-      <view class="sheet-body" style="margin-top:12rpx">{{detail.summary}}</view>
-      <view class="info-strip" style="margin-top:24rpx">
+      <view class="sheet-body mt-12">{{detail.summary}}</view>
+      <view class="info-strip mt-24">
         <image class="info-strip-icon" src="/assets/icons/info-amber.png" mode="aspectFit" />
         <view>
           <text class="info-strip-title">默认不发送预测提醒</text>
           <text class="info-strip-text">预测会随国际行情和计价周期变化，可能反转。想接收预测提醒，可在「提醒」页主动开启。</text>
         </view>
       </view>
-      <view class="source-box" style="margin-top:24rpx">
+      <view class="source-box mt-24">
         <text class="source-box-title">来源与原文</text>
         <text class="source-box-text">{{detail.sourceLine}}</text>
         <text wx:if="{{detail.sourceUrl}}" class="source-link" bindtap="onOpenSource">复制原文链接 ›</text>
       </view>
     </block>
 
-    <button class="primary-button dark" bindtap="onSheetClose">我知道了</button>
+    <button class="primary-button dark" bindtap="onSheetClose" hover-class="press">我知道了</button>
   </bottom-sheet>
 </view>

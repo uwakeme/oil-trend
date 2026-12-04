@@ -156,7 +156,8 @@ function drawSeries(ctx, size, options) {
   ctx.clearRect(0, 0, width, height);
   if (!points.length) return;
 
-  var layout = computeLayout(points, opts, width, height);
+  // 组件算好的几何直接复用：拖动读数时每帧重画，别再逐点解析时间戳算一遍
+  var layout = opts.layout || computeLayout(points, opts, width, height);
   var padTop = layout.padTop;
   var padBottom = layout.padBottom;
   var padLeft = layout.padLeft;

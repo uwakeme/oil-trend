@@ -93,6 +93,10 @@ Page({
   data: {
     loading: true,
     loadError: '',
+    // 刷新中（已经有内容时）：整页内容留着，只在来源条上标一句「更新中」
+    refreshing: false,
+    // 已经渲染过内容：用来区分首屏（整页 loading）与刷新（保留旧数据）
+    hasContent: false,
     region: {},
     fuelName: '92# 汽油',
     currentPriceText: '--',
@@ -170,7 +174,11 @@ Page({
     var seq = this._reqSeq;
     // 发请求前记时间：首屏 onShow 不会重复取数，停留超过 60 秒再刷新。
     this._loadedAt = Date.now();
-    this.setData({ loading: true, loadError: '' });
+    // 首屏才整页 loading；已经有内容时旧数据留在屏幕上，只标「更新中」。
+    // ⚠️ 以前无条件 loading:true —— 下拉刷新、切回 tab、切油品/周期都会把整页
+    //    换成「正在获取…」，内容先消失再回来；刷新失败还会把正确的旧数据换成错误态。
+    var first = !this.data.hasContent;
+    this.setData(first ? { loading: true, loadError: '' } : { refreshing: true });
 
     return Promise.all([
       api.getHome(prefs.regionCode, prefs.fuelId),
@@ -236,6 +244,8 @@ Page({
       self.setData({
         loading: false,
         loadError: '',
+        refreshing: false,
+        hasContent: true,
         region: home.region || { fullName: '' },
         fuelId: prefs.fuelId,
         fuelName: fuelName,
@@ -249,6 +259,12 @@ Page({
       self.applyRule();
     }).catch(function () {
       if (seq !== self._reqSeq) return;
+      if (!first) {
+        // 刷新失败：屏幕上的旧数据还在，只提示一句，别整页换成错误态
+        self.setData({ refreshing: false });
+        wx.showToast({ title: '刷新失败，显示的是上次的数据', icon: 'none' });
+        return;
+      }
       // 后端读不到数据 —— 如实报失败（没有本地兜底，不拿假数据顶上）
       self.setData({ loading: false, loadError: '提醒数据读取失败，请稍后重试' });
     });

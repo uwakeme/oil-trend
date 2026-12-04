@@ -51,6 +51,8 @@ Component({
       }
       this._frameId = null;
       this._canvas = null;
+      this._ctx = null;
+      this._options = null;
       this._layout = null;
       this._active = null;
     }
@@ -99,47 +101,77 @@ Component({
         // 选中的点 → 十字光标。
         // 几何用 computeLayout 算，和 drawSeries 内部用的是同一套
         // （同一份 options + 同一个画布尺寸），两边不会对不上。
+        // 几何算一次存起来：拖动读数时每帧都重画，不能每帧再查节点、再算一遍布局
         const layout = chart.computeLayout(options.points, options, width, height);
         this._layout = layout;
         this._rect = res[0];
-        const idx = this._active;
-        if (idx !== null && idx !== undefined && idx >= 0 && idx < options.points.length) {
-          const point = options.points[idx];
-          const tip = this._tipLines(point);
-          options.crosshair = {
-            x: layout.xs[idx],
-            y: layout.yOf(Number(point.value)),
-            valueText: tip[0],
-            dateText: tip[1] || ''
-          };
-        }
-
-        // 同一时刻只保留一个待绘制帧：observers 连续触发会排好几帧，
-        // 多画几次既浪费也可能和 canvas 尺寸重设打架。
-        if (this._frameId !== null && this._canvas && typeof this._canvas.cancelAnimationFrame === 'function') {
-          this._canvas.cancelAnimationFrame(this._frameId);
-        }
         this._canvas = canvas;
-
-        const draw = function () {
-          // 每次重绘都要重设尺寸（否则画布不会清干净），
-          // 然后用 setTransform 设定缩放 —— 它是绝对设置，
-          // scale 是累乘，重复渲染会把缩放变成 dpr 的 n 次方。
-          canvas.width = width * dpr;
-          canvas.height = height * dpr;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          chart.drawSeries(ctx, { width: width, height: height }, options);
-        };
-
-        if (typeof canvas.requestAnimationFrame === 'function') {
-          this._frameId = canvas.requestAnimationFrame(function () {
-            this._frameId = null;
-            draw();
-          }.bind(this));
-        } else {
-          draw();
-        }
+        this._ctx = ctx;
+        this._dpr = dpr;
+        this._size = { width: width, height: height };
+        this._options = options;
+        // drawSeries 内部会再算一次布局；把算好的这份给它，拖动时省掉一遍
+        options.layout = layout;
+        this.paint();
       });
+    },
+
+    /**
+     * 只重画（不动几何）：拖动 / 点选读数走这里。
+     *
+     * ⚠️ 以前拖动时每帧都走 render()：createSelectorQuery 跨线程往返 +
+     *    computeLayout 逐点解析时间戳 + drawSeries 内部再算一遍布局。
+     *    节点、ctx、尺寸、布局都缓存在实例上，这里只重画。
+     */
+    paint() {
+      const canvas = this._canvas;
+      const ctx = this._ctx;
+      const base = this._options;
+      const layout = this._layout;
+      if (!canvas || !ctx || !base || !layout) {
+        this.render();
+        return;
+      }
+      const options = Object.assign({}, base);
+      // 选中的点 → 十字光标（几何用缓存的那份，与画曲线是同一套）
+      const idx = this._active;
+      if (idx !== null && idx !== undefined && idx >= 0 && idx < options.points.length) {
+        const point = options.points[idx];
+        const tip = this._tipLines(point);
+        options.crosshair = {
+          x: layout.xs[idx],
+          y: layout.yOf(Number(point.value)),
+          valueText: tip[0],
+          dateText: tip[1] || ''
+        };
+      }
+
+      // 同一时刻只保留一个待绘制帧：连续拖动会排好几帧，
+      // 多画几次既浪费也可能和 canvas 尺寸重设打架。
+      if (this._frameId !== null && typeof canvas.cancelAnimationFrame === 'function') {
+        canvas.cancelAnimationFrame(this._frameId);
+      }
+
+      const size = this._size;
+      const dpr = this._dpr;
+      const draw = function () {
+        // 每次重绘都要重设尺寸（否则画布不会清干净），
+        // 然后用 setTransform 设定缩放 —— 它是绝对设置，
+        // scale 是累乘，重复渲染会把缩放变成 dpr 的 n 次方。
+        canvas.width = size.width * dpr;
+        canvas.height = size.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        chart.drawSeries(ctx, size, options);
+      };
+
+      if (typeof canvas.requestAnimationFrame === 'function') {
+        this._frameId = canvas.requestAnimationFrame(function () {
+          this._frameId = null;
+          draw();
+        }.bind(this));
+      } else {
+        draw();
+      }
     },
 
     /** 读数气泡的文字行（第一行价格，第二行日期） */
@@ -196,12 +228,12 @@ Component({
       // 再点一次同一个点 = 收起读数（拖动时不收，否则会闪）
       if (toggle && this._active === idx) {
         this._active = null;
-        this.render();
+        this.paint();
         return;
       }
       if (this._active === idx) return;   // 还是同一个点：不用重画
       this._active = idx;
-      this.render();
+      this.paint();
     },
 
     onTouchStart(e) {

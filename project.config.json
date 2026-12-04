@@ -60,6 +60,18 @@
       },
       {
         "type": "file",
+        "value": "data/adjust-cycle.js"
+      },
+      {
+        "type": "file",
+        "value": "data/ton-conversion.js"
+      },
+      {
+        "type": "file",
+        "value": "data/markets.js"
+      },
+      {
+        "type": "file",
         "value": "project.private.config.json"
       },
       {

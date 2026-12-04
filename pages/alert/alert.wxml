@@ -5,7 +5,7 @@
 
   <view wx:elif="{{loadError}}" class="state-box">
     <text class="state-box-title">{{loadError}}</text>
-    <button class="secondary-button retry-btn" bindtap="onRetry">重新加载</button>
+    <button class="secondary-button retry-btn" bindtap="onRetry" hover-class="press">重新加载</button>
   </view>
 
   <block wx:else>
@@ -19,12 +19,14 @@
     <!-- aria-live：来源变了（后端挂了变黄）要能被读屏软件念出来 -->
     <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
       <text class="source-bar-text">{{sourceText}}</text>
+      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
+      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
     </view>
 
     <!-- 规则保存状态：保存失败必须看得见，不能弹个「已保存」就完事 -->
     <view class="save-hint {{saveState}}" wx:if="{{saveText}}" role="status" aria-live="polite">
       <text class="micro">{{saveText}}</text>
-      <button class="secondary-button save-retry" wx:if="{{saveState === 'failed'}}" bindtap="onRetrySave">重试保存</button>
+      <button class="secondary-button save-retry" wx:if="{{saveState === 'failed'}}" bindtap="onRetrySave" hover-class="press">重试保存</button>
     </view>
 
     <!-- 订阅状态 -->
@@ -36,7 +38,7 @@
         <text class="subscription-title">{{subscription.title}}</text>
         <text class="subscription-text">{{subscription.text}}</text>
       </view>
-      <button class="subscription-button {{subscription.enabled ? '' : 'disabled'}}" bindtap="onSubscriptionAction">{{subscription.buttonText}}</button>
+      <button class="subscription-button {{subscription.enabled ? '' : 'disabled'}}" bindtap="onSubscriptionAction" hover-class="press">{{subscription.buttonText}}</button>
     </view>
 
     <!-- 官方降价即提醒 -->
@@ -51,7 +53,7 @@
             <text class="rule-desc">正式公告发布后触发，不含预测</text>
           </view>
         </view>
-        <view class="switch {{rule.officialDrop ? 'on' : ''}}" bindtap="onToggleOfficial" aria-role="switch" aria-checked="{{rule.officialDrop}}" aria-label="官方降价即提醒"></view>
+        <view class="switch {{rule.officialDrop ? 'on' : ''}}" bindtap="onToggleOfficial" hover-class="press" aria-role="switch" aria-checked="{{rule.officialDrop}}" aria-label="官方降价即提醒"></view>
       </view>
 
       <view class="condition-grid">
@@ -72,19 +74,19 @@
     <view class="card">
       <view class="target-head">
         <text class="target-title">目标价提醒</text>
-        <view style="display:flex;align-items:center;">
+        <view class="target-head-right">
           <text class="target-current">当前 {{currentPriceText}} 元/升</text>
-          <view class="switch {{rule.targetEnabled ? 'on' : ''}}" bindtap="onToggleTarget" aria-role="switch" aria-checked="{{rule.targetEnabled}}" aria-label="目标价提醒"></view>
+          <view class="switch {{rule.targetEnabled ? 'on' : ''}}" bindtap="onToggleTarget" hover-class="press" aria-role="switch" aria-checked="{{rule.targetEnabled}}" aria-label="目标价提醒"></view>
         </view>
       </view>
 
       <view class="stepper">
-        <view class="stepper-button" bindtap="onTargetMinus">−</view>
+        <view class="stepper-button" bindtap="onTargetMinus" hover-class="press">−</view>
         <view class="stepper-value">
           <text class="stepper-value-number">{{targetText}}</text>
           <text class="stepper-value-unit">元/升</text>
         </view>
-        <view class="stepper-button" bindtap="onTargetPlus">＋</view>
+        <view class="stepper-button" bindtap="onTargetPlus" hover-class="press">＋</view>
       </view>
       <text class="target-caption {{targetWarn ? 'warn' : ''}}">{{targetCaption}}</text>
 
@@ -103,7 +105,7 @@
             <text class="rule-desc">仅供参考，默认不开启</text>
           </view>
         </view>
-        <view class="switch {{rule.forecastDrop ? 'on' : ''}}" bindtap="onToggleForecast" aria-role="switch" aria-checked="{{rule.forecastDrop}}" aria-label="预测下调提醒"></view>
+        <view class="switch {{rule.forecastDrop ? 'on' : ''}}" bindtap="onToggleForecast" hover-class="press" aria-role="switch" aria-checked="{{rule.forecastDrop}}" aria-label="预测下调提醒"></view>
       </view>
 
       <view class="rule-summary">{{forecastSummary}}</view>
@@ -115,7 +117,7 @@
         <text class="card-title">最近提醒</text>
         <text class="micro" wx:if="{{history.length > 0}}">发送记录</text>
       </view>
-      <view wx:if="{{history.length === 0}}" class="state-box" style="padding:24rpx 0;">
+      <view wx:if="{{history.length === 0}}" class="state-box state-box-compact">
         <text>还没有触发过提醒</text>
       </view>
       <view wx:else class="alert-history">
@@ -161,7 +163,7 @@
       <text class="warn-text">需要在微信公众平台申请订阅消息模板，并把模板 ID 填入 config/index.js 的 subscribeTemplateIds；同时使用正式小程序 AppID。测试号无法真实下发订阅消息。</text>
     </view>
 
-    <button class="primary-button {{hasTemplate ? '' : 'muted'}}" bindtap="onConfirmPermission">{{hasTemplate ? '去授权订阅' : '我知道了'}}</button>
-    <button class="secondary-button sheet-secondary" bindtap="onSheetClose">暂不开启</button>
+    <button class="primary-button {{hasTemplate ? '' : 'muted'}}" bindtap="onConfirmPermission" hover-class="press">{{hasTemplate ? '去授权订阅' : '我知道了'}}</button>
+    <button class="secondary-button sheet-secondary" bindtap="onSheetClose" hover-class="press">暂不开启</button>
   </bottom-sheet>
 </view>

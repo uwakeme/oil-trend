@@ -76,6 +76,10 @@ Page({
   data: {
     loading: true,
     loadError: '',
+    // 刷新中（已经有内容时）：整页内容留着，只在来源条上标一句「更新中」
+    refreshing: false,
+    // 已经渲染过内容：用来区分首屏（整页 loading）与刷新（保留旧数据）
+    hasContent: false,
     region: { code: '', fullName: '' },
     regions: [],
     allRegions: [],
@@ -99,6 +103,8 @@ Page({
     filingNumber: config.filingNumber || '',
     filingQueryUrl: config.filingQueryUrl || '',
     sheetType: '',
+    // 弹层是否可见：与 sheetType 分开，是为了退场动画期间还能知道该保留哪张图
+    sheetVisible: false,
     locateHint: '',
     locateAction: '',
     locateCode: '',
@@ -137,8 +143,13 @@ Page({
    * 否则切回来会重复取数、丢掉用户的选择。
    */
   onHide() {
-    if (this.data.sheetType) {
-      this.setData({ sheetType: '' });
+    // 页面已经不可见：不用播退场动画，直接摘掉
+    if (this._sheetTimer) {
+      clearTimeout(this._sheetTimer);
+      this._sheetTimer = null;
+    }
+    if (this.data.sheetType || this.data.sheetVisible) {
+      this.setData({ sheetType: '', sheetVisible: false });
     }
   },
 
@@ -157,13 +168,23 @@ Page({
     var seq = this._reqSeq;
     // 发请求前记时间：首屏 onShow 不会重复取数，停留超过 60 秒再刷新。
     this._loadedAt = Date.now();
-    this.setData({ loading: true, loadError: '' });
+    // 首屏才整页 loading；已经有内容时旧数据留在屏幕上，只标「更新中」。
+    // ⚠️ 以前无条件 loading:true —— 下拉刷新、切回 tab、切油品/周期都会把整页
+    //    换成「正在获取…」，内容先消失再回来；刷新失败还会把正确的旧数据换成错误态。
+    var first = !this.data.hasContent;
+    this.setData(first ? { loading: true, loadError: '' } : { refreshing: true });
     return api.getHome(regionCode, this.data.fuelId).then(function (payload) {
       if (seq !== self._reqSeq) return;
       self._raw = payload;
       self.applyHome(payload);
     }).catch(function () {
       if (seq !== self._reqSeq) return;
+      if (!first) {
+        // 刷新失败：屏幕上的旧数据还在，只提示一句，别整页换成错误态
+        self.setData({ refreshing: false });
+        wx.showToast({ title: '刷新失败，显示的是上次的数据', icon: 'none' });
+        return;
+      }
       // 后端读不到数据 —— 如实报失败
       // （没有本地兜底，不拿假数据顶上）
       self.setData({ loading: false, loadError: '油价数据读取失败，请稍后重试' });
@@ -233,7 +254,8 @@ Page({
       }
       store.setRegion(hit.regionCode, 'auto');
       self._prefsKey = store.prefsKey(store.getPrefs());
-      self.setData({ sheetType: '', locateHint: '', locateAction: '', locateCode: '' });
+      self.setData({ locateHint: '', locateAction: '', locateCode: '' });
+      self.closeSheet();
       self.load(hit.regionCode);
       return { switched: true, regionName: hit.regionName };
     });
@@ -306,7 +328,7 @@ Page({
 
   applyHome(payload) {
     if (!payload) {
-      this.setData({ loading: false, loadError: '没有拿到油价数据' });
+      this.setData({ loading: false, refreshing: false, loadError: '没有拿到油价数据' });
       return;
     }
     // 后端可能明确标记「合法为空」（还没采到该地区的挂牌价）：
@@ -410,6 +432,8 @@ Page({
     this.setData({
       loading: false,
       loadError: '',
+      refreshing: false,
+      hasContent: true,
       dataEmpty: dataEmpty,
       region: payload.region || {},
       prices: prices,
@@ -508,6 +532,8 @@ Page({
     var fuelId = e.currentTarget.dataset.fuel;
     if (!fuelId || fuelId === this.data.fuelId) return;
     store.setPrefs({ fuelId: fuelId });
+    // 快照要跟着更新：否则 onShow 会以为「偏好变了」，重新取一遍数（数据其实就在 _raw 里）
+    this._prefsKey = store.prefsKey(store.getPrefs());
     this.setData({ fuelId: fuelId });
     this.applyHome(this._raw);
     wx.showToast({ title: '已切换到 ' + fuelId + '#', icon: 'none', duration: 1400 });
@@ -556,9 +582,9 @@ Page({
       self.setData({
         allRegions: list,
         regions: list,
-        regionKeyword: '',
-        sheetType: 'city'
+        regionKeyword: ''
       });
+      self.openSheet('city');
     }).catch(function () {
       wx.showToast({ title: '地区列表获取失败', icon: 'none' });
     });
@@ -569,7 +595,8 @@ Page({
     if (!code) return;
     // 手动选的地区要记成 'manual'：之后自动定位只提示，不再覆盖用户的选择
     store.setRegion(code, 'manual');
-    this.setData({ sheetType: '', locateHint: '', locateAction: '', locateCode: '' });
+    this.setData({ locateHint: '', locateAction: '', locateCode: '' });
+    this.closeSheet();
     this._prefsKey = store.prefsKey(store.getPrefs());
     this.load(code);
   },
@@ -577,11 +604,40 @@ Page({
   onOpenNotice() {
     // 没有正式通知时没有详情可看，别打开一个空白弹层
     if (this.data.notice && this.data.notice.empty) return;
-    this.setData({ sheetType: 'notice' });
+    this.openSheet('notice');
   },
 
   onOpenAbout() {
-    this.setData({ sheetType: 'about' });
+    this.openSheet('about');
+  },
+
+  /** 开弹层：先作废上一个「延迟清 sheetType」的定时器 */
+  openSheet(type) {
+    if (this._sheetTimer) {
+      clearTimeout(this._sheetTimer);
+      this._sheetTimer = null;
+    }
+    this.setData({ sheetType: type, sheetVisible: true });
+  },
+
+  /**
+   * 关弹层：先让面板播退场动画，sheetType 稍后再清。
+   *
+   * ⚠️ sheetType 不能立刻清：迷你走势图的 canvas 是独立原生层，
+   * 它靠 visible="{{!sheetVisible && !sheetType}}" 从 DOM 里摘掉才盖不住弹层；
+   * 退场动画那 200ms 里画布要是先回来，就会浮在正在下落的弹层上面。
+   */
+  closeSheet() {
+    if (!this.data.sheetVisible) return;
+    this.setData({ sheetVisible: false });
+    if (this._sheetTimer) clearTimeout(this._sheetTimer);
+    var self = this;
+    this._sheetTimer = setTimeout(function () {
+      self._sheetTimer = null;
+      // 期间又开了别的弹层：sheetType 已经是新的，别把它清掉
+      if (self.data.sheetVisible) return;
+      self.setData({ sheetType: '' });
+    }, 220);
   },
 
   /**
@@ -625,7 +681,7 @@ Page({
   },
 
   onSheetClose() {
-    this.setData({ sheetType: '' });
+    this.closeSheet();
   },
 
   goTrend() {

@@ -830,12 +830,14 @@ async function main() {
     check('首页与调价页的调价前后价表完全一致',
       JSON.stringify(noticePage.data.detail.prices) === JSON.stringify(indexPage.data.notice.priceRows),
       JSON.stringify(noticePage.data.detail.prices) + ' vs ' + JSON.stringify(indexPage.data.notice.priceRows));
+    // 原始通知在页面实例上（notice.js 的 _rawNotices），列表项只留展示字段
+    var shownRaw = noticePage._rawNotices || [];
     check('调价页只显示可信公告',
-      noticePage.data.notices.every(function (n) {
-        return String((n.raw || {}).executeAt || '').slice(0, 10) !== parsedPartial.executeAt;
+      shownRaw.every(function (n) {
+        return String(n.executeAt || '').slice(0, 10) !== parsedPartial.executeAt;
       }),
-      noticePage.data.notices.map(function (n) {
-        return String((n.raw || {}).executeAt || '').slice(0, 10);
+      shownRaw.map(function (n) {
+        return String(n.executeAt || '').slice(0, 10);
       }).join(' / '));
     check('调价页有来源提示条', !!noticePage.data.sourceText);
     check('调价页来源是真实数据',
@@ -931,19 +933,17 @@ async function main() {
       String(noticePage.data.window.progress));
 
     // 详情弹层：幅度未知的油品要显示 '--'，不能显示 0.00（那是「持平」，不是「不知道」）
-    noticePage.data.notices = [{
+    noticePage._rawNotices = [{
       id: 'probe', kind: 'official', title: '幅度未知的油品',
-      raw: {
-        title: '幅度未知的油品',
-        publishedAt: '2026-11-16T03:30:00.000Z',
-        source: { name: '探针', url: '' },
-        prices: {
-          '92': { before: 8.91, after: 8.39, delta: -0.52, basis: 'local' },
-          '95': { before: 9.65, after: 9.28, delta: -0.37, basis: 'ton' },
-          '98': { before: null, after: 11.09, delta: null }
-        }
+      publishedAt: '2026-11-16T03:30:00.000Z',
+      source: { name: '探针', url: '' },
+      prices: {
+        '92': { before: 8.91, after: 8.39, delta: -0.52, basis: 'local' },
+        '95': { before: 9.65, after: 9.28, delta: -0.37, basis: 'ton' },
+        '98': { before: null, after: 11.09, delta: null }
       }
     }];
+    noticePage.data.notices = [{ id: 'probe', kind: 'official', title: '幅度未知的油品' }];
     noticePage.onOpenNotice({ currentTarget: { dataset: { id: 'probe', kind: 'official' } } });
     check('详情里幅度未知的油品显示 -- 而不是 0.00',
       noticePage.data.detail.prices.every(function (p) { return p.deltaText !== '0.00'; }) &&

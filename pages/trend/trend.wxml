@@ -5,7 +5,7 @@
 
   <view wx:elif="{{loadError}}" class="state-box">
     <text class="state-box-title">{{loadError}}</text>
-    <button class="secondary-button retry-btn" bindtap="onRetry">重新加载</button>
+    <button class="secondary-button retry-btn" bindtap="onRetry" hover-class="press">重新加载</button>
   </view>
 
   <block wx:else>
@@ -13,6 +13,8 @@
     <!-- aria-live：来源变了（后端挂了变黄）要能被读屏软件念出来 -->
     <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
       <text class="source-bar-text">{{sourceText}}</text>
+      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
+      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
     </view>
 
     <view class="page-head">
@@ -28,6 +30,7 @@
         class="segmented-item {{item.id === fuelId ? 'active' : ''}}"
         data-fuel="{{item.id}}"
         bindtap="onSelectFuel"
+        hover-class="press"
       >{{item.short}}</view>
     </view>
 
@@ -67,6 +70,7 @@
           class="period-item {{item.key === period ? 'active' : ''}}"
           data-period="{{item.key}}"
           bindtap="onSelectPeriod"
+          hover-class="press"
         >{{item.label}}</view>
       </view>
 
