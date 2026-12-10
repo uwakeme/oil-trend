@@ -481,6 +481,13 @@ function actionTrend(payload) {
     var allEvents = r0[1];
     var prices = r0[2];
     var allNotices = r0[3] || [];
+
+    // 最后采集时间：与首页同一算法（本地区价格里最新的 updatedAt）。
+    // 走势页顶条要显示「数据更新于 …」，后端不给前端就没得显示。
+    var updatedAt = '';
+    prices.forEach(function (p) {
+      if (p.updatedAt && (!updatedAt || p.updatedAt > updatedAt)) updatedAt = p.updatedAt;
+    });
     // 先按当前视图截取公告，后面的吨价映射与每升幅度测算都只处理这些轮次。
     // 3 个月视图不必把查回来的 60 条历史公告全部测算一遍。
     var notices = allNotices.filter(function (n) {
@@ -615,6 +622,7 @@ function actionTrend(payload) {
         ],
         points: points,
         events: finalEvents,
+        updatedAt: updatedAt,
         source: { mode: 'server', name: '服务端定时采集', note: historyNote(history) }
       };
     });

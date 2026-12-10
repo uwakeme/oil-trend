@@ -164,6 +164,7 @@ async function main() {
   check('trend 有 axis', Array.isArray(trend.axis) && trend.axis.length === 3);
   check('trend 有 events', Array.isArray(trend.events));
   check('trend 有 low/high', typeof trend.low === 'number' && typeof trend.high === 'number');
+  check('trend 带 updatedAt（走势页顶条要用）', !!trend.updatedAt, String(trend.updatedAt));
 
   var noticeList = await notices.actionNotices({ regionCode: '440000', filter: 'official' });
   check('notices 只返回已复核的（1 条）', noticeList.notices.length === 1, '实际 ' + noticeList.notices.length);

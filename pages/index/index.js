@@ -96,8 +96,6 @@ Page({
     updatedLabel: '',
     sourceName: '',
     sourceNote: '',
-    sourceText: '',
-    sourceWarn: false,
     cloudStatus: '',
     aboutNote: '',
     filingNumber: config.filingNumber || '',
@@ -418,7 +416,6 @@ Page({
     var executeTime = executeDate.slice(11, 16) || '24:00';
 
     var source = payload.source || {};
-    var srcLine = fmt.sourceLine(source);
     // 通知的来源名用通知自己的：整体来源和通知来源不是一回事
     // 通知的来源名用通知自己的：整体来源和通知来源不是一回事。
     // 通知没带来源名时退回整体来源的公开说法，不暴露内部来源名。
@@ -512,8 +509,6 @@ Page({
       // 数据源那几行也走 mode 白名单，不把内部来源名铺给用户
       sourceName: fmt.sourceName(source),
       sourceNote: source.note || '',
-      sourceText: srcLine.text,
-      sourceWarn: srcLine.warn,
       cloudStatus: source.mode === 'live'
         ? '本次数据来自服务端采集'
         : '数据来源待确认',

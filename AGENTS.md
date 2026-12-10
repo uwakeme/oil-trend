@@ -64,7 +64,11 @@ node scripts/verify-in-devtools.js   # 逐页截图 + 运行时异常捕获（2.
 ## 架构约定
 
 - **数据层与数据来源分离**：`utils/api.js` 是唯一对外取数入口，**一切走后端，没有本地兜底**。
-  页面只认数据结构，不认来源；但**必须如实展示当前来源**，不允许把演示数据包装成实时行情
+  页面只认数据结构，不认来源；但**来源异常时必须如实提示**，不允许把演示数据包装成实时行情
+  —— ⚠️ 来源条 2026-12-09 改版（用户决定）：正常态不再展示那句「真实数据 · 服务端定时采集」（它是常量，没有信息量）。
+    走势 / 提醒两页的顶条改显示「数据更新于 …」，来源异常时才整条变黄显示来源警告；
+    油价 / 调价 / 国际三页各有自己的时间信息（主价格卡更新时间、同步状态行的检查时间、行情报价时间），来源条直接删掉。
+    当前数据源仍可在首页「数据来源与说明」里查到；调价 / 国际两页因此没有任何来源标识 —— 后端若返回非真实数据，这两页不会提示
   —— ⚠️ 演示数据已全部删除（2026-11-28）：后端连不上 = 失败态（页面给重试按钮），
   后端明确说没采到 = 空态（顶层 `empty:true`）。两条路都不给假数据
 - **价格模型分两层**：`某地某油品价格 = 全国价（累加所有调价幅度）+ 地区价差（该地区、该油品）`。调价幅度全国统一，零售价按地区定价
@@ -135,6 +139,7 @@ node scripts/verify-in-devtools.js   # 逐页截图 + 运行时异常捕获（2.
 | 定位失败弹错误提示 | 用户被反复打扰，而且定位本来就是可选增强 | 失败一律静默返回 null，只在用户明确拒绝过权限时给一个「开启定位」入口 |
 | 弹层底部留一条死白带 | 原生 tabBar 页面上，webview 的底边**就是 tabBar 的顶边** —— home indicator 那条安全区已经被 tabBar 占住了，面板再叠一次 `env(safe-area-inset-bottom)` 就凭空多出 ~31px 空白（实测底部空白带 53px，列表被截断后下面空一大块） | 弹层底部只留 24rpx，别再叠 `env()`（`styles/components.wxss` 的 `.sheet-panel`）；原生 tabBar 页面**没有**安全区要避 |
 | `<button>` 在 flex 容器里被撑成宽条 / 停在行中间 | 小程序 button 的 UA 默认样式带 `margin-left/right: auto`，放进 flex 行后自动外边距会**吸收剩余空间**（`space-between` 的自由空间被它平分吃掉）—— 作者写 `margin: 0` **压不住**。实测弹层关闭按钮停在屏幕 62% 处，不贴右 | `margin: 0 !important` 钉死外边距 + `flex: 0 0 <宽>`；再让同行的标题 `flex: 1` 把剩余空间吃掉，`space-between` 才有意义（见 `styles/components.wxss` 的 `.sheet-head-title`）。**别只写 `width`** |
+| `<button>` 的 `width` 写了不生效，恒为 184px | `app.json` 开了 `"style": "v2"`，v2 的 UA 样式给 `button:not([size='mini'])` 写死了宽度与左右 auto 外边距，**压过页面类里的 `width`**。2026-12-09 实测：提醒弹层两个按钮、订阅卡片的「去开启」都是 184pt 宽，与文字长度无关；加 `!important` 后回到整行宽（411px）。UA 规则原文（`width: 184px; margin-left/right: auto`）出自 2020 年的博客，**二手资料、没在官方文档核到**，别拿原文当依据 | 按钮宽度一律加 `!important`（`styles/components.wxss` 的 `.primary-button`、`pages/alert/alert.wxss` 的 `.sheet-secondary`）。**别删 `app.json` 的 `style: v2`** —— 它还管着其它组件的默认样式 |
 | 前端读 `latestNotice`、后端只给 `notice` | 字段契约漂一个名字，首页通知在真实后端下整块失真（标题空白、金额 0.00、日期 `--`），而 `expectKeys` 不含通知字段所以照样判 live | 两个名字都给（`notice` 与 `latestNotice` 同源），前端读 `payload.latestNotice \|\| payload.notice`；`scripts/verify-contract.js` 把后端真实响应喂给页面的 `applyXxx()` 钉住 |
 | `Number(null) === 0`，空价格会显示成 `0.00` | 后端没给价格时，前端渲染「92# 0.00 元/升」—— 0.00 是真实价格，`--` 才是没有数据 | `fmt.price(null/undefined/'')` 统一返回 `'--'`；要继续算数的用 `fmt.priceValue()`（返回 null，区别于 0） |
 | 「空数据」不能整包兜底成别的数据 | 通知列表为空是合法的（后端确实还没有正式公告），兜一份演示数据会凭空造出假通知；而行情曲线为空是真的没数据 | `utils/api.js` 分开「字段存在」与「字段有值」两套校验：通知只查存在，行情/价格要查非空；两者都不成立就**如实失败** |
@@ -198,8 +203,10 @@ node scripts/verify-in-devtools.js   # 逐页截图 + 运行时异常捕获（2.
 | 公告发布日 ≠ 采集入库时刻 | `publishedAt` 是采集入库时间，列表里 4 条公告全显示成入库那天的日期，看着像刚发的 | 展示层读 `announcedAt`（发改委公告的 PubDate）；实测 35 条公告的**发布日与调价执行日全部同一天**（提前天数分布：提前 0 天 35 条），发布时刻 09:15~16:59 |
 | 「下次通知时间」跟「下次调价日」是同一天 | 发改委公告在**调价执行当天**发布，不是提前几天 —— 写成「提前 N 天收到通知」就是错的 | 下次通知日 = 下次调价日（同一天），差别只在时刻：公告上午发，24:00 才调价。口径写进 `data/adjust-cycle.js` 的 `NOTICE_TIME_NOTE` |
 | 国际页显示的是**写死的演示常量**，不是真实行情 | 当时 `market-quote` 源默认 `enabled:false`（现已拆成 `market-wti` / `market-brent` 两个真实源，见 `server/src/services/sources.js`），`oil_markets` 表一直是空的 → 接口回落共享模块的演示载荷：78.42 / 74.16 是 `data/markets.js` 里的常量，曲线是 mulberry32 伪随机生成，时间戳却按「现在」打 —— 看着像刚更新的实时行情 | 2026-11-28 已接真实源；**演示行情已删**，服务端查不到记录就返回 `empty:true` 空态。`source.mode='demo'` 这条退路没有了 —— 宁可空着也不能造一条假曲线 |
-| 空态还挂着「真实数据 · 服务端定时采集」 | 后端返回 `empty:true`（还没采到行情），前端照样套通用来源文案 → 页面同时写着「还没有采集到行情」和「真实数据」，等于骗用户 | 空态时来源条改用后端给的 `note`，不套通用文案；`scripts/verify-contract.js` 有断言钉住 |
+| 空态还挂着「真实数据 · 服务端定时采集」 | 后端返回 `empty:true`（还没采到行情），前端照样套通用来源文案 → 页面同时写着「还没有采集到行情」和「真实数据」，等于骗用户 | 空态时来源条改用后端给的 `note`，不套通用文案；`scripts/verify-contract.js` 有断言钉住。⚠️ 2026-12-09 起国际页的来源条已删（见下一行），空态原因由脚注的 `sourceNote` 承担，断言改成查整页文案与脚注 |
+| 来源提示条被当成无用信息 | 正常态永远是同一句「真实数据 · 服务端定时采集」，五页都占着顶部一整行，用户看不出它有什么用 | 2026-12-09 用户决定：正常态不显示来源。走势 / 提醒页的顶条改显示「数据更新于 …」（`fmt.updatedLine`，后端给 `updatedAt` 才显示，走势响应的 `updatedAt` 是新加的）；油价 / 调价 / 国际页直接删掉。`fmt.sourceLine()` 的 `warn` 以前写死 `false`（黄样式是死代码），现在非 live 一律 `true`，顶条只在异常时出现并变黄 |
 | 行情 `quoteTime` 是 `MM-DD HH:mm:ss`（缺年份） | `Date.parse` 把缺年份的补成 **2001 年** → 「现在 - 报价时刻」= 1300 多万分钟（线上接口实际吐过 `delayMinutes: 13148652`） | 用 `notices.js` 的 `parseQuoteTime()`：无时区标注按 UTC+8 解释、缺年份补当前年；`server/scripts/selftest.js` 有断言钉住 |
+| 后端时间字段是 UTC 串，界面按字符串截取显示 | `oil_prices.updated_at` 等 TIMESTAMPTZ 列经 pg 读出来是 Date、JSON 序列化成 `…Z`（UTC）；`utils/format.js` 的 `dateTime()` 原来直接截字符串 → 首页「更新时间」、调价页「检查更新」、走势 / 提醒顶条「数据更新于」都比北京时间慢 8 小时（2026-12-09 实测：23:01 采到的 `15:00:01.160Z` 显示成 15:00） | `dateTime()` 对带 `Z` / `±HH:MM` 的串先换算成 UTC+8 再取字段，不带时区的串原样截取（国际行情报价时刻、走势图气泡日期本来就是北京时间）；`scripts/verify-contract.js` 有断言钉住。pg-mem 返回字符串，本地自检测不出来 |
 | 行情曲线切片把**点对象**丢给 `seriesTime` | `list.map(seriesTime)` 的回调收到的是 `{date, value}` 整个对象，`String(对象)` = `'[object Object]'` → 全部解析失败 → `last` 为 null → **曲线永远只剩最后一个点**，真实行情入库后国际页画不出线 | 必须传 `p.date`：`list.map(function (p) { return seriesTime(p && p.date); })`；自检里用「库里真有一条行情」的行钉住四个周期都能切出多个点 |
 | 行情的 `axis` 给成**字符串** | 小程序 `wx:for` 遍历字符串会把字符一个个渲染出来，图下面出现一排乱码 | `axis` 必须是首/中/尾**三档数组**（`data/markets.js` 的 `marketAxisLabels()`，两端共用一份） |
 | 行情轴标签的中档按**序号**取 → 标签指错点 | 横坐标是按真实时刻比例排的，分钟线点全挤在最近两天；按序号取中点会落在 98% 的位置 —— 标签画在图的正中间，说的却是图最右边那个点的时刻（实测「1 月」视图：中档标签写 11-27，那个点实际在 98% 处） | 中档取**时间中点**的点：`data/markets.js` 的 `marketAxisLabels` → `middleIndexByTime`；`scripts/verify-data.js` 里有用例钉住 |

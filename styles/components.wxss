@@ -83,7 +83,14 @@
 
 /* ---------- 按钮 ---------- */
 .primary-button {
-  width: 100%;
+  /*
+   * !important：app.json 开了 style:v2，v2 的 UA 样式给 button:not([size='mini'])
+   * 写死了宽度与左右 auto 外边距，会压过页面写的 width
+   * （实测弹层里的主按钮恒为 184px 宽、居中；加 !important 后回到整行宽）。
+   * UA 规则原文见 AGENTS.md 坑表（二手资料）。与 .sheet-close 的
+   * margin: 0 !important 是同一个坑。
+   */
+  width: 100% !important;
   border: none;
   background: var(--amber);
   color: #272315;
@@ -291,11 +298,11 @@
 .sheet-close::after { border: none; }
 .sheet-body { font-size: 22rpx; line-height: 1.8; color: var(--muted); }
 
-/* ---------- 来源提示条 ---------- */
+/* ---------- 顶条（数据更新时间 / 来源警告） ---------- */
 /*
- * 五页统一显示「这次数据从哪来」。
- * 后端不可用时必须看得见 —— 静默换一份假数据装没事，
- * 等于骗用户以为看到的是真实油价。
+ * 2026-12-09 起只有走势、提醒两页还在用：平时显示「数据更新于 …」，
+ * 来源不是真实数据时整条变黄、换成来源警告。
+ * 油价、调价、国际三页各有自己的时间信息，这条直接删掉了。
  */
 .source-bar {
   display: flex;

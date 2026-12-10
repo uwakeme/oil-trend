@@ -1423,6 +1423,11 @@
                   "$ref": "#/components/schemas/TrendEvent"
                 }
               },
+              "updatedAt": {
+                "type": "string",
+                "description": "本地区价格的最后采集时间（与首页同一算法），没有则为空串",
+                "example": "2026-11-12T07:20:12.610Z"
+              },
               "source": {
                 "$ref": "#/components/schemas/SourceInfo"
               }

@@ -68,9 +68,7 @@ Page({
     // 后端明确标记「合法为空」时的空态文案
     dataEmpty: false,
     delayText: '',
-    sourceNote: '',
-    sourceText: '',
-    sourceWarn: false
+    sourceNote: ''
   },
 
   onLoad() {
@@ -165,12 +163,6 @@ Page({
     var code = main.code || (symbol === 'wti' ? 'WTI' : 'BRENT');
     // 后端明确说「合法为空」（还没采到行情）：显示空态，不当加载失败
     var dataEmpty = main.empty === true;
-    // 来源提示条：空态时**不能**显示「真实数据 · 服务端定时采集」——
-    // 那会和「还没有采集到行情」自相矛盾（等于告诉用户这里有真实数据）。
-    // 空态直接说后端给的原因。
-    var sourceLine = dataEmpty
-      ? { text: (main.source && main.source.note) || '服务端还没有采集到国际行情', warn: false }
-      : fmt.sourceLine(main.source);
     var points = dataEmpty ? [] : (main.points || []);
     // 只有一个点画不出曲线（canvas 只会画出一个孤点）
     var hasChart = points.length >= 2;
@@ -203,9 +195,7 @@ Page({
       hasChart: hasChart,
       dataEmpty: dataEmpty,
       delayText: timelinessText(main, '行情'),
-      sourceNote: (main.source && main.source.note) || '',
-      sourceText: sourceLine.text,
-      sourceWarn: sourceLine.warn
+      sourceNote: (main.source && main.source.note) || ''
     });
   },
 

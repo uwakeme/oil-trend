@@ -39,8 +39,6 @@ Page({
     emptyText: '',
     emptyHint: '',
     notices: [],
-    sourceText: '',
-    sourceWarn: false,
     sheetVisible: false,
     sheetKind: 'official',
     detail: {}
@@ -173,8 +171,6 @@ Page({
       return self.data.fuelId || '92';
     }
 
-    var srcLine = fmt.sourceLine(payload.source);
-
     // 空列表要说清楚为什么空：预测分类还没有预测源，就直说「暂无市场预测」；
     // 正式公告分类则说明「公告发布后会自动同步到这里」。
     var emptyText = '该分类下暂无通知';
@@ -192,8 +188,6 @@ Page({
       loadError: '',
       refreshing: false,
       hasContent: true,
-      sourceText: srcLine.text,
-      sourceWarn: srcLine.warn,
       window: {
         // 没有真实窗口日期就别渲染窗口卡（否则倒计时会写成「就是今天」）
         hasDate: winMeta.hasDate,

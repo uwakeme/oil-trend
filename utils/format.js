@@ -74,10 +74,34 @@ function dateOnly(value) {
   return value ? String(value).slice(0, 10) : '';
 }
 
-/** 2026-11-02T18:00:00+08:00 → 11-02 18:00 */
+/**
+ * 2026-11-02T18:00:00+08:00 → 11-02 18:00
+ *
+ * ⚠️ 2026-12-09：带时区标记的串（Z 或 ±HH:MM）先换算成北京时间再取字段。
+ * 后端的 TIMESTAMPTZ（oil_prices.updated_at、collector_runs 的时间列）经 pg
+ * 读出来是 Date，JSON 序列化后是 UTC 串（如 `2026-12-09T09:30:18.616Z`），
+ * 直接截字符串会把北京 17:30 的采集显示成 09:30（线上实测）。
+ * 不带时区的串（'2026-11-17 22:45:00'、'2026-11-02T18:00:00'）按原样截取：
+ * 那些本来就是北京时间（国际行情的报价时刻、走势图气泡的日期）。
+ */
 function dateTime(value) {
   if (!value) return '';
   var s = String(value);
+  var zoned = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})$/.exec(s);
+  if (zoned) {
+    var utc = Date.UTC(Number(zoned[1]), Number(zoned[2]) - 1, Number(zoned[3]),
+      Number(zoned[4]), Number(zoned[5]), Number(zoned[6] || 0));
+    var offset = 0;
+    if (zoned[7] !== 'Z') {
+      var sign = zoned[7].charAt(0) === '-' ? -1 : 1;
+      var digits = zoned[7].slice(1).replace(':', '');
+      offset = sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2)));
+    }
+    // 用 UTC getter 取换算后的字段，不依赖运行环境的本地时区
+    var bj = new Date(utc - offset * 60000 + 8 * 3600000);
+    return pad2(bj.getUTCMonth() + 1) + '-' + pad2(bj.getUTCDate()) + ' ' +
+      pad2(bj.getUTCHours()) + ':' + pad2(bj.getUTCMinutes());
+  }
   var d = s.slice(0, 10).split('-');
   var t = s.slice(11, 16);
   if (d.length !== 3) return s;
@@ -312,15 +336,33 @@ var SOURCE_MODE_TEXT = {
  * ⚠️ 统一由 source 驱动，不要在 WXML 里硬写「数据由服务端定时采集」——
  * 后端没给成时，那句话会变成骗人的话。
  *
+ * ⚠️ 2026-12-09 起这句话只在**来源异常**时出现（顶条平时显示数据更新时间，
+ * 见 updatedLine）；warn 就是「要不要显示、要不要变黄」的开关。
+ *
  * @param {object} source 后端给的 source 对象
  * @param {string} extra  页面自己的补充说明（如「目标价以此为基准」）
  * @returns {{text:string, warn:boolean}}
  */
 function sourceLine(source, extra) {
   var src = source || {};
-  var text = SOURCE_MODE_TEXT[src.mode] || '数据来源待确认';
+  var known = !!SOURCE_MODE_TEXT[src.mode];
+  var text = known ? SOURCE_MODE_TEXT[src.mode] : '数据来源待确认';
   if (extra) text = text + ' · ' + extra;
-  return { text: text, warn: false };
+  // ⚠️ 以前这里写死 warn: false，异常态永远不会变黄 —— 那条黄样式是死代码。
+  return { text: text, warn: !known };
+}
+
+/**
+ * 顶条的「数据更新时间」文案。
+ *
+ * 走势 / 提醒两页的顶条平时显示这个；后端没给时间就返回空串，
+ * 页面据此整条不显示 —— 别留一个「数据更新于 」的空壳。
+ *
+ * @param {string} value 后端给的 updatedAt
+ * @returns {string} 空串 = 不显示
+ */
+function updatedLine(value) {
+  return value ? ('数据更新于 ' + dateTime(value)) : '';
 }
 
 /**
@@ -564,6 +606,7 @@ module.exports = {
   syncSourceHint: syncSourceHint,
   sourceLine: sourceLine,
   sourceName: sourceName,
+  updatedLine: updatedLine,
   directionText: directionText,
   noticeOfficialText: noticeOfficialText,
   noticeDeltas: noticeDeltas,

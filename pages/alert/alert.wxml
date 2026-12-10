@@ -15,10 +15,10 @@
       <text class="page-sub">只在符合你的条件时通知</text>
     </view>
 
-    <!-- 数据来源：当前价与目标价都基于这份数据 -->
-    <!-- aria-live：来源变了（后端挂了变黄）要能被读屏软件念出来 -->
-    <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
-      <text class="source-bar-text">{{sourceText}}</text>
+    <!-- 顶条：平时显示当前价是什么时候采到的；来源不是真实数据时改显示黄色警告 -->
+    <!-- aria-live：来源变了（要变黄）得能被读屏软件念出来 -->
+    <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceWarn ? sourceText : updatedLabel}}" role="status" aria-live="polite">
+      <text class="source-bar-text">{{sourceWarn ? sourceText : updatedLabel}}</text>
       <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
       <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
     </view>
@@ -163,7 +163,7 @@
       <text class="warn-text">需要在微信公众平台申请订阅消息模板，并把模板 ID 填入 config/index.js 的 subscribeTemplateIds；同时使用正式小程序 AppID。测试号无法真实下发订阅消息。</text>
     </view>
 
-    <button class="primary-button {{hasTemplate ? '' : 'muted'}}" bindtap="onConfirmPermission" hover-class="press">{{hasTemplate ? '去授权订阅' : '我知道了'}}</button>
+    <button class="primary-button sheet-primary {{hasTemplate ? '' : 'muted'}}" bindtap="onConfirmPermission" hover-class="press">{{hasTemplate ? '去授权订阅' : '我知道了'}}</button>
     <button class="secondary-button sheet-secondary" bindtap="onSheetClose" hover-class="press">暂不开启</button>
   </bottom-sheet>
 </view>

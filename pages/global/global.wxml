@@ -15,14 +15,6 @@
       <text class="page-sub">原油市场参考 · 美元 / 桶</text>
     </view>
 
-    <!-- 数据来源：统一由后端给的 source 决定（空态时显示「还没采到行情」的原因） -->
-    <!-- aria-live：来源变了要能被读屏软件念出来 -->
-    <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
-      <text class="source-bar-text">{{sourceText}}</text>
-      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
-      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
-    </view>
-
     <!-- 后端明确说「还没采到行情」：显示空态，不当加载失败 -->
     <view wx:if="{{dataEmpty}}" class="state-box">
       <text class="state-box-title">还没有采集到行情</text>

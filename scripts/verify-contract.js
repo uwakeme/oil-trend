@@ -649,15 +649,12 @@ async function main() {
       JSON.stringify(indexPage.data.notice.priceRows));
     check('价格表下面写了口径说明',
       !!indexPage.data.notice.priceNote, indexPage.data.notice.priceNote);
-    check('首页有来源提示条', !!indexPage.data.sourceText);
+    // 2026-12-09 起首页不再显示来源条（主价格卡有更新时间、设置里有数据来源说明）。
+    check('首页不再有来源条', indexPage.data.sourceText === undefined);
     // ⚠️ 这条是「api 层真的跑过」的证据：
-    // 后端给的 mode 是 'server'，只有 stampSource 归一成 'live' 才会是这句文案。
-    // 页面直接吃后端原始响应时这里是「数据来源待确认」。
+    // 后端给的 mode 是 'server'，只有 stampSource 归一成 'live'，
+    // 「当前数据源」才会是『服务端采集数据』；页面直接吃后端原始响应时是『待确认』。
     check('来源被归一成 live（说明 fetchBackend/stampSource 真跑了）',
-      indexPage.data.sourceText === '真实数据 · 服务端定时采集',
-      indexPage.data.sourceText);
-    check('首页来源不报警（真实数据）', indexPage.data.sourceWarn === false);
-    check('首页来源名不暴露内部来源名',
       indexPage.data.sourceName === '服务端采集数据', indexPage.data.sourceName);
     check('首页状态条说明来自服务端采集',
       indexPage.data.cloudStatus === '本次数据来自服务端采集', indexPage.data.cloudStatus);
@@ -839,9 +836,11 @@ async function main() {
       shownRaw.map(function (n) {
         return String(n.executeAt || '').slice(0, 10);
       }).join(' / '));
-    check('调价页有来源提示条', !!noticePage.data.sourceText);
-    check('调价页来源是真实数据',
-      noticePage.data.sourceText === '真实数据 · 服务端定时采集', noticePage.data.sourceText);
+    // 调价页的来源条已删（2026-12-09）：同步状态行已经在写「检查更新」的时间。
+    check('调价页不再有来源条', noticePage.data.sourceText === undefined);
+    check('调价页同步状态行带检查时间',
+      /\d{2}-\d{2} \d{2}:\d{2} 检查更新/.test(noticePage.data.sync.checkedText),
+      noticePage.data.sync.checkedText);
     check('采集有存疑条目时同步状态显示「等待人工核对」',
       noticePage.data.sync.statusText === '等待人工核对', noticePage.data.sync.statusText);
     check('调价页渲染里没有 undefined', hasBadToken(allText(noticePage.data)) === false);
@@ -961,7 +960,30 @@ async function main() {
     await trendPage.load();
     check('走势页价格不是 --（后端有数据）', trendPage.data.priceText !== '--',
       '实际：' + trendPage.data.priceText);
-    check('走势页有来源提示条', !!trendPage.data.sourceText);
+    check('走势页顶条显示数据更新时间',
+      /^数据更新于 \d{2}-\d{2} \d{2}:\d{2}$/.test(trendPage.data.updatedLabel),
+      '实际：' + trendPage.data.updatedLabel);
+    check('走势页来源正常时不报警', trendPage.data.sourceWarn === false);
+    var fmtSource = require(path.join(ROOT, 'utils', 'format.js'));
+    check('来源不是 live 时来源条会报警（顶条才会变黄）',
+      fmtSource.sourceLine({ mode: 'demo' }).warn === true &&
+      fmtSource.sourceLine({ mode: 'live' }).warn === false);
+
+    // 时间口径：后端的 TIMESTAMPTZ 序列化成 UTC 串，界面必须显示北京时间（UTC+8）
+    check('带 Z 的时间串按北京时间显示（不直接截 UTC）',
+      fmtSource.dateTime('2026-12-09T09:30:18.616Z') === '12-09 17:30' &&
+      fmtSource.dateTime('2026-12-09T15:00:01.160Z') === '12-09 23:00',
+      fmtSource.dateTime('2026-12-09T09:30:18.616Z'));
+    check('带偏移的时间串换算成北京时间',
+      fmtSource.dateTime('2026-11-02T18:00:00+08:00') === '11-02 18:00' &&
+      fmtSource.dateTime('2026-11-02T18:00:00+09:00') === '11-02 17:00' &&
+      fmtSource.dateTime('2026-11-02T18:00:00-05:00') === '11-03 07:00');
+    check('不带时区的串原样截取（国际行情报价时刻、走势图气泡日期）',
+      fmtSource.dateTime('2026-11-17 22:45:00') === '11-17 22:45' &&
+      fmtSource.dateTime('2026-11-02T18:00:00') === '11-02 18:00');
+    check('顶条的「数据更新于」用的是北京时间',
+      fmtSource.updatedLine('2026-12-09T09:30:18.616Z') === '数据更新于 12-09 17:30',
+      fmtSource.updatedLine('2026-12-09T09:30:18.616Z'));
     check('走势页事件带 date（wx:key 指向的字段真实存在）',
       trendPage.data.events.every(function (e) { return !!e.date; }));
     check('走势页事件 direction 是三态',
@@ -971,6 +993,12 @@ async function main() {
     check('走势页保留每升幅度的挂牌价测算标记',
       trendPage.data.events.some(function (e) { return e.measured === true; }),
       JSON.stringify(trendPage.data.events));
+    // 节点列表最新在上：后端按日期升序给（曲线要左旧右新），页面负责倒过来
+    check('走势页真实响应的调价节点最新在上（按日期降序）',
+      trendPage.data.events.every(function (e, i, arr) {
+        return i === 0 || arr[i - 1].date >= e.date;
+      }),
+      JSON.stringify(trendPage.data.events.map(function (e) { return e.date; })));
     check('走势页渲染里没有 undefined', hasBadToken(allText(trendPage.data)) === false);
 
     // 幅度未知的调价节点要显示 '--'，不能显示 0.00（那是「持平」，不是「不知道」）
@@ -991,6 +1019,25 @@ async function main() {
       trendPage.data.events.length === 1 && trendPage.data.events[0].deltaText === '--',
       JSON.stringify(trendPage.data.events));
 
+    // 调价节点列表最新在上：喂升序节点，页面必须倒成降序（不依赖后端顺序）
+    trendPage.applyTrend({
+      region: { code: '440000', fullName: '广东 · 广州' },
+      fuel: { id: '92', name: '92# 汽油' },
+      points: [{ date: '2026-10-01', value: 9.1 }, { date: '2026-11-13', value: 8.39 }],
+      axis: ['10/01', '10/31', '11/13'],
+      events: [
+        { date: '2026-10-15', title: '较早一轮', amount: 0.1, amountKnown: true, direction: 'up', priceAfter: 9.1 },
+        { date: '2026-10-29', title: '中间一轮', amount: -0.2, amountKnown: true, direction: 'down', priceAfter: 8.9 },
+        { date: '2026-11-13', title: '最近一轮', amount: -0.52, amountKnown: true, direction: 'down', priceAfter: 8.39 }
+      ],
+      price: 8.39, deltaPercent: -7.8, direction: 'down', rangeLabel: '近 3 个月',
+      low: 8.39, high: 9.1, count: 3,
+      source: { mode: 'live', name: '服务端定时采集' }
+    });
+    check('走势页把升序节点倒成最新在上',
+      trendPage.data.events.map(function (e) { return e.date; }).join(',') === '2026-11-13,2026-10-29,2026-10-15',
+      JSON.stringify(trendPage.data.events.map(function (e) { return e.date; })));
+
     // 国际页
     var globalPage = makeInstance(loadPageDef('pages/global/global.js'));
     await globalPage.load();
@@ -999,7 +1046,10 @@ async function main() {
     check('国际页延时文案不漏出 undefined',
       hasBadToken(globalPage.data.delayText) === false, '实际：' + globalPage.data.delayText);
     check('国际页品种代码非空', !!globalPage.data.market.code);
-    check('国际页有来源提示条', !!globalPage.data.sourceText);
+    // 国际页的来源条已删（2026-12-09）：行情卡上本来就写着报价时间。
+    check('国际页不再有来源条', globalPage.data.sourceText === undefined);
+    check('国际页行情卡带报价时间', !!globalPage.data.market.quoteTime,
+      globalPage.data.market.quoteTime);
     check('国际页 axis 是数组不是字符串',
       Array.isArray(globalPage.data.market.axis) && globalPage.data.market.axis.length === 3,
       JSON.stringify(globalPage.data.market.axis));
@@ -1017,19 +1067,19 @@ async function main() {
       JSON.stringify(globalPage.data.market));
     check('国际页空态：价格显示 -- 而不是假价格',
       globalPage.data.market.priceText === '--', globalPage.data.market.priceText);
-    check('国际页空态：来源条不声称「真实数据」',
-      globalPage.data.sourceText.indexOf('真实数据') < 0, globalPage.data.sourceText);
-    check('国际页空态：来源条说清楚还没采到',
-      globalPage.data.sourceText.indexOf('还没有采集到') >= 0, globalPage.data.sourceText);
+    check('国际页空态：整页不声称「真实数据」',
+      allText(globalPage.data).indexOf('真实数据') < 0, allText(globalPage.data).slice(0, 200));
+    check('国际页空态：脚注说清楚还没采到',
+      globalPage.data.sourceNote.indexOf('还没有采集到') >= 0, globalPage.data.sourceNote);
     check('国际页空态：渲染里没有 undefined', hasBadToken(allText(globalPage.data)) === false);
 
     // 提醒页
     var alertPage = makeInstance(loadPageDef('pages/alert/alert.js'));
     await alertPage.load();
-    check('提醒页有来源标注（以前完全没有）', !!alertPage.data.sourceText,
-      '实际：' + alertPage.data.sourceText);
-    check('提醒页来源是真实数据',
-      alertPage.data.sourceText.indexOf('真实数据') >= 0, alertPage.data.sourceText);
+    check('提醒页顶条显示数据更新时间',
+      /^数据更新于 \d{2}-\d{2} \d{2}:\d{2}$/.test(alertPage.data.updatedLabel),
+      '实际：' + alertPage.data.updatedLabel);
+    check('提醒页来源正常时不报警', alertPage.data.sourceWarn === false);
     check('提醒页当前价不是 --', alertPage.data.currentPriceText !== '--',
       '实际：' + alertPage.data.currentPriceText);
     check('提醒页渲染里没有 undefined', hasBadToken(allText(alertPage.data)) === false);
@@ -1116,10 +1166,9 @@ async function main() {
     check('没采到价时首页进入空态', emptyPage.data.dataEmpty === true);
     check('没采到价时不显示 0.00 的假价格',
       allText(emptyPage.data).indexOf('0.00') < 0, allText(emptyPage.data).slice(0, 200));
-    check('没采到价时来源仍是真实数据（不是兜底数据）',
-      emptyPage.data.sourceText === '真实数据 · 服务端定时采集',
-      emptyPage.data.sourceText);
-    check('没采到价时不报警', emptyPage.data.sourceWarn === false);
+    check('没采到价时「当前数据源」仍写服务端采集（不是兜底数据）',
+      emptyPage.data.sourceName === '服务端采集数据', emptyPage.data.sourceName);
+    check('没采到价时首页没有来源条', emptyPage.data.sourceText === undefined);
     // 还原价格，后面的用例还要用
     await fixtures.seed();
 
@@ -1143,7 +1192,7 @@ async function main() {
     check('后端挂了不出现「演示数据」字样',
       allText(downIndex.data).indexOf('演示数据') < 0, allText(downIndex.data).slice(0, 160));
     check('后端挂了不谎称真实数据',
-      downIndex.data.sourceText.indexOf('真实数据') < 0, downIndex.data.sourceText);
+      allText(downIndex.data).indexOf('真实数据') < 0, allText(downIndex.data).slice(0, 160));
     check('后端挂了渲染里没有 undefined', hasBadToken(allText(downIndex.data)) === false);
 
     // 走势、调价、提醒、国际行情四页同样要如实失败，不能各说各话
@@ -1160,8 +1209,8 @@ async function main() {
       check(downLabel + '页在后端不可达时显示失败态',
         !!downPage.data.loadError, downPage.data.loadError);
       check(downLabel + '页在后端不可达时不谎称真实数据',
-        String(downPage.data.sourceText || '').indexOf('真实数据') < 0,
-        downPage.data.sourceText);
+        allText(downPage.data).indexOf('真实数据') < 0,
+        allText(downPage.data).slice(0, 160));
       check(downLabel + '页在后端不可达时渲染里没有 undefined',
         hasBadToken(allText(downPage.data)) === false);
     }

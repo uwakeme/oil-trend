@@ -9,14 +9,6 @@
   </view>
 
   <block wx:else>
-    <!-- 来源提示：数据来自哪里必须看得见 -->
-    <!-- aria-live：来源变了（后端挂了变黄）要能被读屏软件念出来 -->
-    <view class="source-bar {{sourceWarn ? 'warn' : ''}}" wx:if="{{sourceText}}" role="status" aria-live="polite">
-      <text class="source-bar-text">{{sourceText}}</text>
-      <!-- 刷新中：旧数据留在屏幕上，只在这里标一句，不再整页换成 loading -->
-      <text wx:if="{{refreshing}}" class="source-bar-flag">更新中…</text>
-    </view>
-
     <view class="page-head">
       <text class="page-kicker">PRICE ADJUSTMENT</text>
       <text class="page-title">调价通知</text>

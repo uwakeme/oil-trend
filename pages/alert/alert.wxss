@@ -353,8 +353,19 @@
   line-height: 1.5;
 }
 
+/*
+ * 主按钮与上面条款之间的间距。
+ * 设计稿里这段间距来自 .permission-list 的下外边距（16px = 32rpx）；
+ * 小程序这边条款各自只有 margin-top、主按钮没有上间距，
+ * 实测最后一个条款底边与按钮顶边只差 0px —— 就是「都挨着了」的根因。
+ */
+.sheet-primary {
+  margin-top: 32rpx;
+}
+
 .sheet-secondary {
-  width: 100%;
+  /* 同 .primary-button：v2 的 UA 给 button 写死 184px 宽，要 !important 才压得住 */
+  width: 100% !important;
   margin-top: 18rpx;
 }
 

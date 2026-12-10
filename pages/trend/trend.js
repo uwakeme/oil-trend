@@ -38,6 +38,7 @@ Page({
     highText: '--',
     countText: '--',
     sourceNote: '',
+    updatedLabel: '',
     sourceText: '',
     sourceWarn: false
   },
@@ -122,6 +123,7 @@ Page({
       loadError: '',
       refreshing: false,
       hasContent: true,
+      updatedLabel: fmt.updatedLine(payload.updatedAt),
       sourceText: srcLine.text,
       sourceWarn: srcLine.warn,
       region: payload.region || {},
@@ -140,7 +142,14 @@ Page({
       highText: fmt.price(payload.high),
       countText: (payload.count || 0) + ' 次',
       sourceNote: (payload.source && payload.source.note) || '',
-      events: (payload.events || []).map(function (e) {
+      // 调价节点列表最新在上：后端按日期升序给（走势曲线要左旧右新，不能动），
+      // 但列表第一行必须是最近一次调价 —— 用户习惯把第一行当最新。
+      // 显式按日期降序排，不靠 .reverse() 赌后端顺序：后端顺序变了也不会悄悄倒回去。
+      events: (payload.events || []).slice().sort(function (a, b) {
+        var da = String(a.date || '');
+        var db = String(b.date || '');
+        return da < db ? 1 : (da > db ? -1 : 0);
+      }).map(function (e) {
         return {
           // WXML 的 wx:key 指向 date，字段不能少
           date: e.date,

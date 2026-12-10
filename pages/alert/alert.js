@@ -122,6 +122,7 @@ Page({
     targetSummary: '',
     forecastSummary: '',
     history: [],
+    updatedLabel: '',
     sourceText: '',
     sourceWarn: false,
     sheetVisible: false,
@@ -235,8 +236,8 @@ Page({
         if (priceList[k].id === prefs.fuelId) { fuelName = priceList[k].name; break; }
       }
 
-      // 来源：提醒页的当前价来自 home，home.source 原来被整份丢掉了，
-      // 现在存下来如实展示 —— 后端读不到时也要有记录可看。
+      // 来源：提醒页的当前价来自 home，home.source 原来被整份丢掉了。
+      // 顶条平时显示数据更新时间，来源只在异常时出现（变黄），但仍要如实存下来。
       var sourceLine = fmt.sourceLine(home.source, '目标价以此为基准');
       // 历史记录是不是后端的：后端返回的记录带 dedupKey，
       // 本机留存的记录没有这个字段（{id,title,time,channel,priceText}）。
@@ -252,6 +253,7 @@ Page({
         currentPriceText: fmt.price(price),
         rule: rule,
         history: history.map(historyView),
+        updatedLabel: fmt.updatedLine(home.updatedAt),
         sourceText: sourceLine.text,
         sourceWarn: sourceLine.warn,
         hasTemplate: subscribe.hasTemplate()
