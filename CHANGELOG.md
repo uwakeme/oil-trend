@@ -5,7 +5,7 @@
 格式基于 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.0.9] - 2026-12-10
 ### Changed
 - 顶部不再常驻「真实数据 · 服务端定时采集」那句来源提示：油价、调价、国际三页直接去掉（各自有价格更新时间、检查更新时间或行情报价时间）；走势与提醒两页的顶条改显示「数据更新于 …」，只有来源异常时才整条变黄显示来源警告
 ### Fixed
@@ -65,7 +65,8 @@
 ### Added
 - 首页「数据来源与说明」底部展示小程序备案号与工信部查询地址，点一下即可复制到剪贴板
 
-[Unreleased]: https://github.com/uwakeme/oil-trend/compare/v1.0.8...HEAD
+[Unreleased]: https://github.com/uwakeme/oil-trend/compare/v1.0.9...HEAD
+[1.0.9]: https://github.com/uwakeme/oil-trend/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/uwakeme/oil-trend/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/uwakeme/oil-trend/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/uwakeme/oil-trend/compare/v1.0.5...v1.0.6
