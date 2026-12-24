@@ -37,33 +37,60 @@
       <text>采集到该地区挂牌价后会自动显示</text>
     </view>
 
-    <!-- 主价格卡 -->
+    <!-- 主价格卡：切换油品时两层同位叠加 —— 当前层滑入、上一油品层滑出 -->
     <view class="price-hero" wx:if="{{!dataEmpty}}">
-      <text class="hero-ghost num">{{hero.id}}</text>
-      <view class="price-topline">
-        <view class="fuel-label">
-          <text class="fuel-badge">{{hero.id}}</text>
-          <text>{{hero.name}}</text>
+      <view class="hero-stage">
+        <view wx:for="{{heroList}}" wx:key="gen" class="hero-layer in {{swapDir}}">
+          <text class="hero-ghost num">{{item.id}}</text>
+          <view class="price-topline">
+            <view class="fuel-label">
+              <text class="fuel-badge">{{item.id}}</text>
+              <text>{{item.name}}</text>
+            </view>
+            <text wx:if="{{updatedLabel}}" class="updated">{{updatedLabel}}</text>
+          </view>
+          <view class="hero-price">
+            <text class="hero-price-value num" aria-live="polite">{{item.priceText}}</text>
+            <text class="hero-price-unit">元 / 升</text>
+          </view>
+          <view class="price-change">
+            <text class="badge {{item.direction}}">{{item.changeText}}</text>
+            <view class="text-button" bindtap="goTrend" hover-class="press">
+              <text>查看走势</text>
+              <image class="icon-inline" src="/assets/icons/arrow-muted.png" mode="aspectFit" />
+            </view>
+          </view>
         </view>
-        <text wx:if="{{updatedLabel}}" class="updated">{{updatedLabel}}</text>
-      </view>
-      <view class="hero-price">
-        <text class="hero-price-value num">{{hero.priceText}}</text>
-        <text class="hero-price-unit">元 / 升</text>
-      </view>
-      <view class="price-change">
-        <text class="badge {{hero.direction}}">{{hero.changeText}}</text>
-        <view class="text-button" bindtap="goTrend" hover-class="press">
-          <text>查看走势</text>
-          <image class="icon-inline" src="/assets/icons/arrow-muted.png" mode="aspectFit" />
+        <!-- 退场层：只在切换后的 340ms 里存在，结构必须与当前层保持一致 -->
+        <view wx:for="{{heroOutList}}" wx:key="gen" class="hero-layer out {{swapDir}}">
+          <text class="hero-ghost num">{{item.id}}</text>
+          <view class="price-topline">
+            <view class="fuel-label">
+              <text class="fuel-badge">{{item.id}}</text>
+              <text>{{item.name}}</text>
+            </view>
+            <text wx:if="{{updatedLabel}}" class="updated">{{updatedLabel}}</text>
+          </view>
+          <view class="hero-price">
+            <text class="hero-price-value num">{{item.priceText}}</text>
+            <text class="hero-price-unit">元 / 升</text>
+          </view>
+          <view class="price-change">
+            <text class="badge {{item.direction}}">{{item.changeText}}</text>
+            <view class="text-button" bindtap="goTrend" hover-class="press">
+              <text>查看走势</text>
+              <image class="icon-inline" src="/assets/icons/arrow-muted.png" mode="aspectFit" />
+            </view>
+          </view>
         </view>
       </view>
     </view>
 
-    <!-- 其余油品：固定 92/95/98/0 顺序，选中项进入大卡后隐藏 -->
+    <!-- 其余油品：固定 92/95/98/0 顺序，选中项进入大卡后隐藏。
+         key 带代数：切油品时小卡节点重建，补位的那几张跟着滑入；刷新时代数不变，不会乱动 -->
     <view class="other-fuels" wx:if="{{!dataEmpty}}">
-      <block wx:for="{{prices}}" wx:key="id">
-        <view wx:if="{{item.id !== fuelId}}" class="other-fuel" data-fuel="{{item.id}}" bindtap="onSelectFuel" hover-class="press">
+      <block wx:for="{{prices}}" wx:key="key">
+        <view wx:if="{{item.id !== fuelId}}" class="other-fuel {{item.enter}}" style="animation-delay: {{item.delay}}ms" data-fuel="{{item.id}}" bindtap="onSelectFuel" hover-class="press">
           <text class="other-fuel-name">{{item.name}}</text>
           <view class="other-fuel-row">
             <text class="other-fuel-price num">{{item.priceText}}</text>
@@ -109,7 +136,7 @@
         <view class="card-link" bindtap="goTrend" hover-class="press">{{hero.name}}　›</view>
       </view>
       <!-- 点少于 2 个画不出曲线：不渲染图表组件，改显示空态文案 -->
-      <trend-chart wx:if="{{trend.hasChart}}" points="{{trend.points}}" mode="step" height="{{70}}" direction="{{trend.direction}}" visible="{{!sheetVisible && !sheetType}}" />
+      <trend-chart wx:if="{{trend.hasChart}}" points="{{trend.points}}" mode="step" height="{{70}}" direction="{{trend.direction}}" visible="{{!sheetVisible && !sheetType}}" fade-key="{{fuelId}}" />
       <view wx:else class="chart-empty">
         <text class="chart-empty-text">暂无走势数据</text>
         <text class="chart-empty-hint">该地区历史价格正在积累中</text>

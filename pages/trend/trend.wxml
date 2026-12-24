@@ -23,7 +23,11 @@
       <text class="page-sub">{{region.fullName}} · 国内成品油历史价格</text>
     </view>
 
-    <view class="segmented">
+    <view class="segmented with-thumb">
+      <!-- 选中滑块：按油品序号平移，切油品时滑过去 -->
+      <view class="segmented-track">
+        <view class="segmented-thumb" style="width: {{100 / fuels.length}}%; transform: translateX({{fuelIndex * 100}}%)"></view>
+      </view>
       <view
         wx:for="{{fuels}}"
         wx:key="id"
@@ -40,7 +44,7 @@
       <text>{{chartEmptyHint}}</text>
     </view>
 
-    <view class="card" wx:if="{{!dataEmpty}}">
+    <view class="card {{contentAnim}}" wx:if="{{!dataEmpty}}">
       <view class="trend-summary">
         <view class="trend-price-row">
           <text class="trend-price num">{{priceText}}</text>
@@ -53,7 +57,7 @@
       </view>
 
       <!-- 点少于 2 个画不出曲线：不渲染图表组件，改显示空态文案 -->
-      <trend-chart wx:if="{{hasChart}}" points="{{points}}" mode="step" height="{{176}}" show-y-axis="{{true}}" direction="{{direction}}" unit="元/升" />
+      <trend-chart wx:if="{{hasChart}}" points="{{points}}" mode="step" height="{{176}}" show-y-axis="{{true}}" direction="{{direction}}" unit="元/升" fade-key="{{fuelId}}-{{period}}" />
       <view wx:else class="chart-empty">
         <text class="chart-empty-text">{{chartEmptyText}}</text>
         <text class="chart-empty-hint">{{chartEmptyHint}}</text>
@@ -90,7 +94,7 @@
       </view>
     </view>
 
-    <view class="card">
+    <view class="card {{contentAnim}}">
       <view class="card-title-row">
         <text class="card-title">调价节点</text>
         <text class="micro">单位：元/升</text>

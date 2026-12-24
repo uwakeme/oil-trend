@@ -1288,6 +1288,83 @@ async function main() {
       check(entry[1] + ' 停留超过 60 秒 onShow 会刷新', ttlLoads === 1, String(ttlLoads));
     });
 
+    /* ===== 九、切换油品：大卡推入 + 小卡补位 + 走势页滑块 ===== */
+    console.log('\n--- 切换油品动效 ---');
+    var switchStore = require(path.join(ROOT, 'utils', 'store.js'));
+    var savedFuelId = switchStore.getPrefs().fuelId;
+    var toastCount = 0;
+    var origToast = wx.showToast;
+    wx.showToast = function () { toastCount++; };
+    try {
+      var swapPage = makeInstance(loadPageDef('pages/index/index.js'));
+      await swapPage.load('440000');
+      var keysBefore = swapPage.data.prices.map(function (p) { return p.key; }).join(',');
+      var price92 = swapPage.data.prices.filter(function (p) { return p.id === '92'; })[0].priceText;
+      var gen0 = swapPage.data.heroList[0].gen;
+
+      swapPage.onSelectFuel({ currentTarget: { dataset: { fuel: '95' } } });
+      check('往后切：大卡换成 95#', swapPage.data.hero.id === '95' && swapPage.data.fuelId === '95',
+        swapPage.data.hero.id);
+      check('往后切：方向是 fwd（新内容从右进）', swapPage.data.swapDir === 'fwd', swapPage.data.swapDir);
+      check('退场层留着上一油品的内容', swapPage.data.heroOutList.length === 1 &&
+        swapPage.data.heroOutList[0].id === '92' && swapPage.data.heroOutList[0].priceText === price92,
+        JSON.stringify(swapPage.data.heroOutList));
+      check('切换后代数递增（同方向连切也会重播动画）', swapPage.data.heroList[0].gen > gen0,
+        String(swapPage.data.heroList[0].gen));
+      check('小卡的 key 换了（节点重建才会播入场动画）',
+        swapPage.data.prices.map(function (p) { return p.key; }).join(',') !== keysBefore);
+      check('补位的小卡跟着从右滑入，被选中的那张不播',
+        swapPage.data.prices.every(function (p) {
+          return p.id === '95' ? p.enter === '' : p.enter === 'in-right';
+        }),
+        swapPage.data.prices.map(function (p) { return p.id + ':' + p.enter; }).join(' '));
+      check('切换不再弹 toast', toastCount === 0, String(toastCount));
+
+      swapPage.onSelectFuel({ currentTarget: { dataset: { fuel: '92' } } });
+      check('往前切：方向是 back，退场层换成 95#',
+        swapPage.data.swapDir === 'back' && swapPage.data.heroOutList[0].id === '95',
+        swapPage.data.swapDir + ' / ' + swapPage.data.heroOutList[0].id);
+
+      swapPage.onSelectFuel({ currentTarget: { dataset: { fuel: '98' } } });
+      swapPage.onSelectFuel({ currentTarget: { dataset: { fuel: '0' } } });
+      check('连着切：退场层始终是上一个油品', swapPage.data.hero.id === '0' &&
+        swapPage.data.heroOutList.length === 1 && swapPage.data.heroOutList[0].id === '98',
+        JSON.stringify(swapPage.data.heroOutList.map(function (h) { return h.id; })));
+
+      swapPage.onSelectFuel({ currentTarget: { dataset: { fuel: '0' } } });
+      check('点当前油品不触发切换', swapPage.data.heroOutList[0].id === '98');
+      swapPage.onHide();
+      check('切走时退场层直接摘掉', swapPage.data.heroOutList.length === 0);
+
+      // 走势页：滑块序号跟着油品走，入场动画等数据到了才播
+      var swapTrend = makeInstance(loadPageDef('pages/trend/trend.js'));
+      await swapTrend.load();
+      swapTrend.onSelectFuel({ currentTarget: { dataset: { fuel: '98' } } });
+      check('走势页切油品：滑块序号与油品一致', swapTrend.data.fuelId === '98' && swapTrend.data.fuelIndex === 2,
+        swapTrend.data.fuelId + ' / ' + swapTrend.data.fuelIndex);
+      check('数据没到之前不播入场动画', swapTrend.data.contentAnim === '', swapTrend.data.contentAnim);
+      var waited = 0;
+      while (swapTrend.data.contentAnim === '' && waited < 3000) {
+        await new Promise(function (r) { setTimeout(r, 25); });
+        waited += 25;
+      }
+      var firstAnim = swapTrend.data.contentAnim;
+      check('数据到达后才播入场动画', /^swap-in-[ab]$/.test(firstAnim), firstAnim);
+      check('走势页换成了 98# 的数据', swapTrend.data.fuelName.indexOf('98') >= 0, swapTrend.data.fuelName);
+      swapTrend.onSelectFuel({ currentTarget: { dataset: { fuel: '0' } } });
+      waited = 0;
+      while (swapTrend.data.contentAnim === '' && waited < 3000) {
+        await new Promise(function (r) { setTimeout(r, 25); });
+        waited += 25;
+      }
+      check('连切两次用的不是同一个动画名（原地换同名不会重播）',
+        /^swap-in-[ab]$/.test(swapTrend.data.contentAnim) && swapTrend.data.contentAnim !== firstAnim,
+        firstAnim + ' → ' + swapTrend.data.contentAnim);
+    } finally {
+      wx.showToast = origToast;
+      switchStore.setPrefs({ fuelId: savedFuelId });
+    }
+
     console.log('\n--- 汇总 ---');
     console.log('检查 ' + checks + ' 项，失败 ' + failures.length + ' 项');
     if (failures.length) {

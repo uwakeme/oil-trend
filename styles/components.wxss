@@ -127,6 +127,7 @@
   display: flex;
   gap: 4rpx;
   margin-bottom: 26rpx;
+  position: relative;
 }
 .segmented-item {
   flex: 1;
@@ -144,6 +145,59 @@
   color: var(--ink);
   font-weight: 750;
   box-shadow: 0 4rpx 12rpx rgba(23, 35, 30, .07);
+}
+
+/* ---------- 带滑块的分段控件（走势页的油品切换）----------
+ * 选中态是一块跟着序号平移的滑块，切换时滑过去而不是瞬切。
+ * 轨道与内容区重合（左右各让出 6rpx 内边距），每格等宽（间距改由格子自己的左右内边距出），
+ * 所以滑块宽度 = 100% / 格数、平移量 = 序号 × 自身宽度 —— 行内样式里不用写 calc。
+ * ⚠️ min-width: 0 必须有：没有它格子会被文字的最小宽度撑得不等宽，滑块就和格子对不齐。 */
+.segmented.with-thumb {
+  gap: 0;
+}
+.segmented-track {
+  position: absolute;
+  left: 6rpx;
+  right: 6rpx;
+  top: 6rpx;
+  bottom: 6rpx;
+  pointer-events: none;
+}
+.segmented-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 25%;
+  height: 100%;
+  transition: transform .28s cubic-bezier(.22, .8, .3, 1);
+}
+.segmented-thumb::after {
+  content: "";
+  position: absolute;
+  left: 2rpx;
+  right: 2rpx;
+  top: 0;
+  bottom: 0;
+  border-radius: 18rpx;
+  background: var(--white);
+  box-shadow: 0 4rpx 12rpx rgba(23, 35, 30, .07);
+}
+.segmented.with-thumb .segmented-item {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding-left: 2rpx;
+  padding-right: 2rpx;
+  transition: color .2s;
+}
+.segmented.with-thumb .segmented-item.active {
+  background: transparent;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb {
+    transition: none;
+  }
 }
 
 /* ---------- 胶囊周期选择 ---------- */

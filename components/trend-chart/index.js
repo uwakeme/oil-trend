@@ -1,6 +1,10 @@
 const chart = require('../../utils/chart');
 const fmt = require('../../utils/format');
 
+/** 曲线交叉淡化：时长（ms）与帧数上限 */
+const FADE_MS = 220;
+const MAX_FADE_FRAMES = 20;
+
 /**
  * 价格曲线组件（Canvas 2D）
  *
@@ -15,6 +19,8 @@ const fmt = require('../../utils/format');
  *   endDot      是否画末端圆点
  *   interactive 是否支持点选读数（点哪儿画哪儿，十字光标 + 读数气泡）
  *   unit        读数气泡里的单位（'' = 不显示）
+ *   fadeKey     切换标记（油品 / 周期）。它变了之后的下一次点集更新做交叉淡化：
+ *               旧曲线淡出、新曲线淡入。只换点集（刷新）不淡化。
  */
 Component({
   properties: {
@@ -33,7 +39,8 @@ Component({
     visible: { type: Boolean, value: true },
     // 点选读数：点击/拖动画布画十字光标，报出那一格的日期与价格
     interactive: { type: Boolean, value: true },
-    unit: { type: String, value: '' }
+    unit: { type: String, value: '' },
+    fadeKey: { type: String, value: '' }
   },
 
   lifetimes: {
@@ -55,15 +62,30 @@ Component({
       this._options = null;
       this._layout = null;
       this._active = null;
+      this._fade = null;
+      this._lastFrame = null;
     }
   },
 
   observers: {
-    'points, mode, height, showYAxis, direction, lineColor, areaFrom, areaTo, dotColor, gridLines, endDot, visible, interactive, unit': function () {
-      // 点集换了（切周期/切油品），之前选中的点就没意义了
-      if (this._pointsRef !== this.data.points) {
+    'points, mode, height, showYAxis, direction, lineColor, areaFrom, areaTo, dotColor, gridLines, endDot, visible, interactive, unit, fadeKey': function () {
+      var pointsChanged = this._pointsRef !== this.data.points;
+      if (pointsChanged) {
+        // 点集换了（切周期/切油品），之前选中的点就没意义了
         this._pointsRef = this.data.points;
         this._active = null;
+      }
+      // 切换标记变了：先记着，等新点集到了再淡化（走势页切完要走网络，点集比标记晚到）。
+      // ⚠️ 父组件第一次把属性赋上来不算「切换」—— 否则下一次普通刷新会莫名其妙淡一下
+      if (this._fadeKeyRef === undefined) {
+        this._fadeKeyRef = this.data.fadeKey;
+      } else if (this._fadeKeyRef !== this.data.fadeKey) {
+        this._fadeKeyRef = this.data.fadeKey;
+        this._fadeArmed = true;
+      }
+      if (pointsChanged) {
+        this._pendingFade = this._fadeArmed && !!this._lastFrame;
+        this._fadeArmed = false;
       }
       this.render();
     }
@@ -112,6 +134,17 @@ Component({
         this._options = options;
         // drawSeries 内部会再算一次布局；把算好的这份给它，拖动时省掉一遍
         options.layout = layout;
+        this._options = options;
+
+        // 上一帧留着当交叉淡化的起点：只有「切换标记变了 + 点集换了」才淡
+        const prev = this._lastFrame;
+        this._lastFrame = { options: options, layout: layout };
+        this._fade = null;
+        if (this._pendingFade && prev &&
+          prev.options.points.length && options.points.length) {
+          this._fade = { prev: prev, start: Date.now(), frames: 0 };
+        }
+        this._pendingFade = false;
         this.paint();
       });
     },
@@ -152,25 +185,55 @@ Component({
         canvas.cancelAnimationFrame(this._frameId);
       }
 
-      const size = this._size;
-      const dpr = this._dpr;
-      const draw = function () {
-        // 每次重绘都要重设尺寸（否则画布不会清干净），
-        // 然后用 setTransform 设定缩放 —— 它是绝对设置，
-        // scale 是累乘，重复渲染会把缩放变成 dpr 的 n 次方。
-        canvas.width = size.width * dpr;
-        canvas.height = size.height * dpr;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        chart.drawSeries(ctx, size, options);
+      const self = this;
+      const step = function () {
+        self._frameId = null;
+        const fade = self._fade;
+        if (!fade) {
+          self._drawFrame(options);
+          return;
+        }
+        // 交叉淡化：新曲线先画（它会清画布），旧曲线叠在上面淡出
+        fade.frames += 1;
+        const t = (Date.now() - fade.start) / FADE_MS;
+        // 帧数封顶：时钟不前进（自动化环境）或 rAF 不可用时也不会一直循环
+        if (t >= 1 || fade.frames >= MAX_FADE_FRAMES) {
+          self._fade = null;
+          self._drawFrame(options);
+          return;
+        }
+        self._drawFrame(options, fade.prev.options, 1 - t);
+        self._frameId = canvas.requestAnimationFrame(step);
       };
 
       if (typeof canvas.requestAnimationFrame === 'function') {
-        this._frameId = canvas.requestAnimationFrame(function () {
-          this._frameId = null;
-          draw();
-        }.bind(this));
+        this._frameId = canvas.requestAnimationFrame(step);
       } else {
-        draw();
+        step();
+      }
+    },
+
+    /**
+     * 画一帧。
+     *
+     * prevOptions 给了就再叠一层旧曲线（skipClear 不清画布），透明度 prevAlpha。
+     */
+    _drawFrame(options, prevOptions, prevAlpha) {
+      const canvas = this._canvas;
+      const ctx = this._ctx;
+      const size = this._size;
+      const dpr = this._dpr;
+      // 每次重绘都要重设尺寸（否则画布不会清干净），
+      // 然后用 setTransform 设定缩放 —— 它是绝对设置，
+      // scale 是累乘，重复渲染会把缩放变成 dpr 的 n 次方。
+      canvas.width = size.width * dpr;
+      canvas.height = size.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      chart.drawSeries(ctx, size, options);
+      if (prevOptions) {
+        ctx.globalAlpha = prevAlpha;
+        chart.drawSeries(ctx, size, Object.assign({}, prevOptions, { skipClear: true }));
+        ctx.globalAlpha = 1;
       }
     },
 

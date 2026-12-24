@@ -84,6 +84,7 @@ function computeXs(points, padLeft, plotW) {
  *   endDot      是否绘制末端圆点
  *   yAxisFormat (v) => string
  *   min / max   强制取值范围
+ *   skipClear   不清画布（叠加绘制用）
  */
 /**
  * 算绘图区几何：内边距、绘图区大小、取值范围、每个点的横坐标。
@@ -153,7 +154,8 @@ function drawSeries(ctx, size, options) {
   var width = size.width;
   var height = size.height;
 
-  ctx.clearRect(0, 0, width, height);
+  // skipClear：交叉淡化时叠在上面的旧曲线不能清画布（会把刚画好的新曲线抹掉）
+  if (!opts.skipClear) ctx.clearRect(0, 0, width, height);
   if (!points.length) return;
 
   // 组件算好的几何直接复用：拖动读数时每帧重画，别再逐点解析时间戳算一遍

@@ -19,4 +19,15 @@ function getFuel(id) {
   return FUEL_MAP[id] || FUELS[0];
 }
 
-module.exports = { FUELS, FUEL_MAP, getFuel };
+/**
+ * 油品在展示顺序里的序号（不认识返回 -1）。
+ * 切换动效按它判断方向：序号变大算「往后切」，新内容从右进。
+ */
+function indexOfFuel(id) {
+  for (var i = 0; i < FUELS.length; i++) {
+    if (FUELS[i].id === id) return i;
+  }
+  return -1;
+}
+
+module.exports = { FUELS, FUEL_MAP, getFuel, indexOfFuel };

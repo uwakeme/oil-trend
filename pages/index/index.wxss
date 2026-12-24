@@ -104,6 +104,65 @@
   margin-bottom: 24rpx;
 }
 
+/* ---------- 切换油品：大卡推入 ----------
+ * 两层同位：当前层（in）在文档流里撑高度，退场层（out）绝对定位叠在同一个位置。
+ * 方向按油品顺序：fwd = 往后切（新内容从右进、旧的往左出），back 相反。
+ * ⚠️ 动画挂在 wx:key 带代数的节点上：原地改文字不会重播动画，代数变了节点才重建。 */
+.hero-stage {
+  position: relative;
+}
+
+.hero-layer.in {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-layer.out {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  z-index: 0;
+  /* 退场层只负责播动画，不拦截点击 —— 否则切换的 300ms 里「查看走势」点不到 */
+  pointer-events: none;
+}
+
+/* 背景大数字的定位基准从大卡换成了图层：按大卡内边距（左右 38rpx、上 40rpx）补回去，
+   两层的大数字才叠在同一个位置 */
+.hero-layer .hero-ghost {
+  right: -52rpx;
+  top: -94rpx;
+}
+
+/* 退场层用缓出 + 55% 处就淡完：入场层也是缓出，两层都早早到位，
+   旧内容若慢慢淡（试过缓入），中间那 150ms 会两层文字重影叠在一起 */
+.hero-layer.in.fwd { animation: heroInRight .3s cubic-bezier(.22, .8, .3, 1) both; }
+.hero-layer.out.fwd { animation: heroOutLeft .3s cubic-bezier(.2, .6, .3, 1) both; }
+.hero-layer.in.back { animation: heroInLeft .3s cubic-bezier(.22, .8, .3, 1) both; }
+.hero-layer.out.back { animation: heroOutRight .3s cubic-bezier(.2, .6, .3, 1) both; }
+
+@keyframes heroInRight {
+  from { opacity: 0; transform: translateX(18%); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes heroOutLeft {
+  from { opacity: 1; transform: none; }
+  55% { opacity: 0; }
+  to { opacity: 0; transform: translateX(-18%); }
+}
+
+@keyframes heroInLeft {
+  from { opacity: 0; transform: translateX(-18%); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes heroOutRight {
+  from { opacity: 1; transform: none; }
+  55% { opacity: 0; }
+  to { opacity: 0; transform: translateX(18%); }
+}
+
 .hero-ghost {
   position: absolute;
   right: -14rpx;
@@ -247,6 +306,34 @@
   background: rgba(255, 255, 255, .45);
   border-radius: 24rpx;
   padding: 22rpx 20rpx;
+}
+
+/* 切换油品后补位的小卡：跟着大卡的方向滑入，错峰 45ms（延迟写在行内样式里） */
+.other-fuel.in-right { animation: cardInRight .28s cubic-bezier(.22, .8, .3, 1) both; }
+.other-fuel.in-left { animation: cardInLeft .28s cubic-bezier(.22, .8, .3, 1) both; }
+
+@keyframes cardInRight {
+  from { opacity: 0; transform: translateX(28rpx); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes cardInLeft {
+  from { opacity: 0; transform: translateX(-28rpx); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 系统开了「减弱动态效果」：只留最终状态。退场层没有动画可播，直接不显示，
+   否则两层会叠在一起 */
+@media (prefers-reduced-motion: reduce) {
+  .hero-layer.in,
+  .hero-layer.out,
+  .other-fuel {
+    animation: none !important;
+  }
+
+  .hero-layer.out {
+    display: none;
+  }
 }
 
 .other-fuel-name {

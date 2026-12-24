@@ -3,6 +3,7 @@ const store = require('../../utils/store');
 const fmt = require('../../utils/format');
 const config = require('../../config/index');
 const location = require('../../utils/location');
+const { indexOfFuel } = require('../../data/fuels');
 
 /**
  * 定位入口的提示文案。
@@ -86,6 +87,12 @@ Page({
     regionKeyword: '',
     prices: [],
     fuelId: '92',
+    // —— 切换油品的动效 ——
+    // 当前层与退场层都按代数（gen）做 wx:key：代数变了节点才重建，动画才会重播
+    heroList: [],
+    heroOutList: [],
+    // 'fwd' = 往后切（新内容从右进），'back' = 往前切
+    swapDir: '',
     // 后端明确标记「合法为空」（还没采到价格）时显示空态
     dataEmpty: false,
     hero: {},
@@ -149,6 +156,12 @@ Page({
     if (this.data.sheetType || this.data.sheetVisible) {
       this.setData({ sheetType: '', sheetVisible: false });
     }
+    // 切换动效的退场层：切走时直接摘掉，别让定时器在后台改状态
+    if (this._heroOutTimer) {
+      clearTimeout(this._heroOutTimer);
+      this._heroOutTimer = null;
+    }
+    if (this.data.heroOutList.length) this.setData({ heroOutList: [] });
   },
 
   onPullDownRefresh() {
@@ -353,6 +366,28 @@ Page({
     if (!hero) hero = prices[0];
     if (hero) fuelId = hero.id;
 
+    // 小卡的 key 带代数：只有切油品那一帧代数才变（节点重建、补位的小卡滑入）；
+    // 普通的刷新代数不变，节点原地更新，不会莫名其妙再动一次
+    var rowGen = this._rowGen || 0;
+    var rowEnter = this._rowEnter || '';
+    this._rowEnter = '';
+    var heroIndex = prices.indexOf(hero);
+    var slot = 0;
+    prices = prices.map(function (p, i) {
+      var item = Object.assign({}, p, { key: p.id + '-' + rowGen });
+      if (i === heroIndex) {
+        item.enter = '';
+        item.delay = 0;
+      } else {
+        item.enter = rowEnter;
+        item.delay = slot * 45;
+        slot += 1;
+      }
+      return item;
+    });
+    // 大卡当前层也带代数：同方向连切两次时节点照样重建，滑入动画才会重播
+    var heroView = hero ? Object.assign({}, hero, { gen: this._heroGen || 0 }) : null;
+
     // 调价窗口与价格无关：即使这个地区还没采到价，窗口也照常显示
     var windowData = payload.window || {};
     // 预测统一走 forecastMeta：区间对象 + 方向字段，幅度缺失时只说「待公布」
@@ -435,7 +470,8 @@ Page({
       region: payload.region || {},
       prices: prices,
       fuelId: fuelId,
-      hero: hero,
+      hero: heroView,
+      heroList: heroView ? [heroView] : [],
       window: {
         // 有没有真实的窗口日期：没有就别渲染窗口卡（否则倒计时会写成「就是今天」）
         hasWindow: win.hasDate,
@@ -523,15 +559,36 @@ Page({
 
   /* ---------- 交互 ---------- */
 
+  /**
+   * 切换油品：大卡内容按油品顺序的方向推入 —— 往后切（92→95→98→0）
+   * 新内容从右进、旧的往左出；往前切反过来。
+   *
+   * 动画靠两层同位叠加：退场层（heroOutList）是上一油品的内容，
+   * 留 340ms 播完滑出再摘掉；当前层（heroList）由 applyHome 按新油品重算。
+   * 不再弹「已切换到 X#」的 toast：动效本身就是反馈，toast 只会盖住它。
+   */
   onSelectFuel(e) {
     var fuelId = e.currentTarget.dataset.fuel;
     if (!fuelId || fuelId === this.data.fuelId) return;
+    var prev = this.data.hero || {};
+    var dir = indexOfFuel(fuelId) >= indexOfFuel(prev.id) ? 'fwd' : 'back';
     store.setPrefs({ fuelId: fuelId });
     // 快照要跟着更新：否则 onShow 会以为「偏好变了」，重新取一遍数（数据其实就在 _raw 里）
     this._prefsKey = store.prefsKey(store.getPrefs());
-    this.setData({ fuelId: fuelId });
+    // 代数 +1：两层与小卡的 wx:key 都跟着变，动画才会重播（原地改文字不会重播）
+    this._heroGen = (this._heroGen || 0) + 1;
+    this._rowGen = (this._rowGen || 0) + 1;
+    this._rowEnter = dir === 'fwd' ? 'in-right' : 'in-left';
+    var out = Object.assign({}, prev, { gen: this._heroGen });
+    // ⚠️ fuelId 必须先写进去：applyHome 是按 this.data.fuelId 挑大卡内容的
+    this.setData({ fuelId: fuelId, heroOutList: [out], swapDir: dir });
     this.applyHome(this._raw);
-    wx.showToast({ title: '已切换到 ' + fuelId + '#', icon: 'none', duration: 1400 });
+    if (this._heroOutTimer) clearTimeout(this._heroOutTimer);
+    var self = this;
+    this._heroOutTimer = setTimeout(function () {
+      self._heroOutTimer = null;
+      self.setData({ heroOutList: [] });
+    }, 340);
   },
 
   /* ---------- 地区搜索 ---------- */

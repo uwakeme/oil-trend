@@ -1,10 +1,11 @@
 /**
  * 走势图自检：node scripts/verify-chart.js
  *
- * 验三件事：
+ * 验四件事：
  *   1. 绘图几何（横坐标、取值范围）
  *   2. 「手指横坐标 → 最近的点」的选点算法
  *   3. 组件的触摸链路（用假的 Canvas 上下文真跑一遍 onTouchStart）
+ *   4. 切油品时的曲线交叉淡化（只在切换标记变了之后的那次点集更新里播）
  *
  * 为什么要有这个：十字光标「点哪儿高亮哪儿」全靠坐标算。
  * 静态检查（WXML 绑定、模块加载）看不出算错了，
@@ -243,6 +244,121 @@ check('油品历史只显示月日',
 check('国际行情显示到分钟',
   inst._dateText({ date: '2026-11-17 22:45:00' }) === '11-17 22:45',
   inst._dateText({ date: '2026-11-17 22:45:00' }));
+
+console.log('\n--- 切换油品：曲线交叉淡化 ---');
+// 组件的 observers 是父组件改属性时的入口；测试里按属性名把它取出来直接调
+const observe = componentDef.observers[Object.keys(componentDef.observers)[0]];
+const NEW_POINTS = POINTS.map(function (p, i) {
+  return { date: p.date, value: Math.round((p.value + 0.4 + (i % 5) * 0.02) * 100) / 100 };
+});
+const fadeCaptured = [];
+chart.drawSeries = function (ctx, size, options) { fadeCaptured.push(options); };
+
+/** rAF 会排队（不立刻执行）的实例：这样才能停在「淡化进行到一半」 */
+function makeQueuedInstance() {
+  const queue = [];
+  const inst = Object.assign({}, componentDef.methods);
+  inst.data = {
+    points: POINTS,
+    mode: 'step',
+    height: 176,
+    showYAxis: true,
+    direction: 'flat',
+    lineColor: '',
+    areaFrom: '',
+    areaTo: '',
+    dotColor: '',
+    gridLines: 4,
+    endDot: true,
+    visible: true,
+    interactive: true,
+    unit: '元/升',
+    fadeKey: '92'
+  };
+  inst.createSelectorQuery = function () {
+    return {
+      select: function () {
+        return {
+          fields: function () {
+            return {
+              exec: function (cb) {
+                cb([{
+                  node: {
+                    width: 0,
+                    height: 0,
+                    getContext: function () { return fakeCtx(); },
+                    requestAnimationFrame: function (fn) { queue.push(fn); return queue.length; },
+                    cancelAnimationFrame: function (id) { queue[id - 1] = null; }
+                  },
+                  width: WIDTH,
+                  height: HEIGHT,
+                  left: 0,
+                  top: 0
+                }]);
+              }
+            };
+          }
+        };
+      }
+    };
+  };
+  /** 执行下一帧（被取消的帧是 null，跳过） */
+  inst._runFrame = function () {
+    let fn = queue.shift();
+    while (fn === null) fn = queue.shift();
+    if (fn) fn();
+  };
+  return inst;
+}
+
+const fadeInst = makeQueuedInstance();
+fadeInst.render();
+fadeInst._runFrame();
+check('首帧没有旧曲线可淡出（只画一次）', fadeCaptured.length === 1 && !fadeCaptured[0].skipClear,
+  '抓到 ' + fadeCaptured.length + ' 次');
+
+// 只换点集（普通刷新）：不淡化
+fadeInst.data.points = NEW_POINTS.slice();
+observe.call(fadeInst);
+fadeInst._runFrame();
+check('只换点集（刷新）不淡化', fadeCaptured.length === 2 && !fadeCaptured[1].skipClear,
+  '抓到 ' + fadeCaptured.length + ' 次');
+
+// 只换切换标记（走势页：数据还在路上）：先记着，不淡化
+fadeInst.data.fadeKey = '95';
+observe.call(fadeInst);
+fadeInst._runFrame();
+check('切换标记先到、点集没换：不淡化', fadeCaptured.length === 3 && !fadeInst._fade,
+  '抓到 ' + fadeCaptured.length + ' 次');
+
+// 标记 + 点集都换了：交叉淡化
+fadeInst.data.points = POINTS.slice();
+observe.call(fadeInst);
+check('标记变了之后点集才换：排上淡化', !!fadeInst._fade);
+fadeInst._runFrame();
+const midNew = fadeCaptured[fadeCaptured.length - 2];
+const midOld = fadeCaptured[fadeCaptured.length - 1];
+check('淡化帧画两层：新曲线 + 叠在上面淡出的旧曲线',
+  fadeCaptured.length === 5 && !midNew.skipClear && midOld.skipClear === true &&
+  midOld.points !== midNew.points,
+  '抓到 ' + fadeCaptured.length + ' 次');
+let fadeFrames = 0;
+while (fadeInst._fade && fadeFrames < 60) { fadeInst._runFrame(); fadeFrames++; }
+check('淡化有帧数上限，不会一直循环', !fadeInst._fade && fadeFrames < 60, '跑了 ' + fadeFrames + ' 帧');
+const fadeLast = fadeCaptured[fadeCaptured.length - 1];
+check('淡化结束后只画新曲线', !fadeLast.skipClear && fadeLast.points === fadeInst.data.points);
+
+// 淡化进行中手指点上来：旧的待绘帧被取消，读数画在新曲线上
+fadeInst.data.fadeKey = '98';
+fadeInst.data.points = NEW_POINTS.slice();
+observe.call(fadeInst);
+fadeInst.onTouchStart({ touches: [{ x: fadeInst._layout.xs[5], y: 90 }] });
+fadeInst._runFrame();
+const fadeTail = fadeCaptured.slice(-2);
+check('淡化中途触摸：读数画在新曲线上',
+  fadeInst._active === 5 &&
+  fadeTail.some(function (o) { return !!o.crosshair && o.points === fadeInst.data.points; }),
+  JSON.stringify(fadeTail.map(function (o) { return { skipClear: !!o.skipClear, crosshair: !!o.crosshair }; })));
 
 chart.drawSeries = origDraw;
 delete global.wx;

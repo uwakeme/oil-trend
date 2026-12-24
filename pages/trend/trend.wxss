@@ -31,6 +31,46 @@
   color: var(--muted);
 }
 
+/* ---------- 切油品 / 切周期后的内容入场 ----------
+ * 只给文字块加淡入：走势图是 canvas（独立渲染层），祖先的 opacity 管不到它，
+ * 曲线的过渡在 trend-chart 组件里按 fade-key 自己画。
+ * 动画名分 a / b 两个轮流用（见 trend.js 的 markSwap）：原地换成同一个名字不会重播。 */
+.card.swap-in-a .trend-summary,
+.card.swap-in-a .trend-axis,
+.card.swap-in-a .period-row,
+.card.swap-in-a .stat-grid,
+.card.swap-in-a .event-list {
+  animation: trendSwapA .26s cubic-bezier(.22, .8, .3, 1) both;
+}
+
+.card.swap-in-b .trend-summary,
+.card.swap-in-b .trend-axis,
+.card.swap-in-b .period-row,
+.card.swap-in-b .stat-grid,
+.card.swap-in-b .event-list {
+  animation: trendSwapB .26s cubic-bezier(.22, .8, .3, 1) both;
+}
+
+@keyframes trendSwapA {
+  from { opacity: 0; transform: translateY(10rpx); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes trendSwapB {
+  from { opacity: 0; transform: translateY(10rpx); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trend-summary,
+  .trend-axis,
+  .period-row,
+  .stat-grid,
+  .event-list {
+    animation: none !important;
+  }
+}
+
 /* ---------- 摘要 ---------- */
 .trend-summary {
   display: flex;
